@@ -12,16 +12,16 @@ Onramp Cohort 6 — Group 7
 
 ## Stack Overview (`bootcamp-starter` Skeleton)
 
-| Layer | Technology |
-| :--- | :--- |
-| Monorepo / Build | Turborepo, npm workspaces, Node.js 24 LTS+, TypeScript 5.9 |
-| Web Client (`apps/web`) | Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui (Radix UI), SWR, React Hook Form |
-| Backend API (`apps/api`) | NestJS 11 on Node.js 24 (`@nestjs/platform-express` HTTP adapter), Zod validation (`ZodValidationPipe`), `cookie-parser` |
-| Database (`packages/database`) | PostgreSQL 18 via Prisma 7 (`@prisma/adapter-pg` + `pg`) with dual `public` / `private` schemas & Row-Level Security |
-| Shared Contracts (`packages/contracts`) | Zod v4 schemas & inferred TypeScript types (`@repo/contracts`) |
-| Async Queues & Mail | Redis 8 + BullMQ (`mail` & `ai-coaching` queues), Mailpit (dev SMTP & inbox UI) |
-| Authentication | Passwordless Magic-Link + `HttpOnly` session cookie (`cadence_session`) |
-| AI Gateway | Ollama-ready `AiCoachProvider` port (`StubAiCoachProvider` / `OllamaAiCoachProvider` under optional Docker profile) |
+| Layer                                   | Technology                                                                                                               |
+| :-------------------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| Monorepo / Build                        | Turborepo, npm workspaces, Node.js 24 LTS+, TypeScript 5.9                                                               |
+| Web Client (`apps/web`)                 | Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui (Radix UI), SWR, React Hook Form                           |
+| Backend API (`apps/api`)                | NestJS 11 on Node.js 24 (`@nestjs/platform-express` HTTP adapter), Zod validation (`ZodValidationPipe`), `cookie-parser` |
+| Database (`packages/database`)          | PostgreSQL 18 via Prisma 7 (`@prisma/adapter-pg` + `pg`) with dual `public` / `private` schemas & Row-Level Security     |
+| Shared Contracts (`packages/contracts`) | Zod v4 schemas & inferred TypeScript types (`@repo/contracts`)                                                           |
+| Async Queues & Mail                     | Redis 8 + BullMQ (`mail` & `ai-coaching` queues), Mailpit (dev SMTP & inbox UI)                                          |
+| Authentication                          | Passwordless Magic-Link + `HttpOnly` session cookie (`cadence_session`)                                                  |
+| AI Gateway                              | Ollama-ready `AiCoachProvider` port (`StubAiCoachProvider` / `OllamaAiCoachProvider` under optional Docker profile)      |
 
 ## Quick Start
 

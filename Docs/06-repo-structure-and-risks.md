@@ -61,6 +61,7 @@ cadence/
 ## Starter Conventions & Quality Gates
 
 Inherited from `bootcamp-starter/AGENTS.md`:
+
 - **Shared Wire Contracts**: Every request/response shape lives in `packages/contracts/src/<resource>/` as a Zod schema + inferred type. Never define inline DTOs in `apps/api` or request/response interfaces in `apps/web`. After updating contracts, run `npx tsc -p packages/contracts`.
 - **Database & Migrations**: Access PostgreSQL only via `PrismaService` (`apps/api/src/database/`). Every organization-scoped Prisma query must filter by `organizationId` from `@CurrentUser()`. Never hand-edit generated Prisma migration SQL; use `npm run db:migrate -- --name <change>`.
 - **UI Components & Logging**: Never hand-edit `apps/web/components/ui/` (use `npx shadcn@latest add` or shadcn MCP). Use NestJS `Logger` in `apps/api/src/` (no `console.log`), and surface UI errors via `sonner` toasts in `apps/web`.
@@ -100,10 +101,10 @@ Inherited from `bootcamp-starter/AGENTS.md`:
 
 ## Key Risks & Mitigations
 
-| Risk | Mitigation |
-| :--- | :--- |
+| Risk                                                           | Mitigation                                                                                                                                                                                                                                        |
+| :------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Cross-organization leakage or coach seeing private entries** | Mandatory `organizationId` filtering in every Prisma query + PostgreSQL RLS via `withTenantContext` + dedicated aggregation queries + `k >= 5` suppression + Supertest integration tests asserting cross-org and coach-to-member raw access fail. |
-| **API / Web contract drift** | `@repo/contracts` Zod v4 schemas as single source of truth shared between NestJS `ZodValidationPipe` and Next.js `react-hook-form` / SWR hooks, enforced by CI `check-types`. |
-| **Ollama latency or malformed JSON responses** | Redis + BullMQ `ai-coaching` queue + `AiJob` tracking, `z.toJSONSchema()` structured output format, strict Zod `.parse()` validation + exponential backoff retries (max 3 attempts), and deterministic `StubAiCoachProvider` fallback. |
-| **Timezone & midnight streak edge cases** | Store each user's IANA timezone; resolve and persist `checkInDate` as a local `@db.Date`; treat unscheduled days neutrally in streak calculations. |
-| **Prompt injection via `jobTitle` or habit notes** | Wrap user-supplied fields in delimited data blocks in prompts, exclude raw member notes from coach prompts, and validate/sanitize all LLM output lengths and enum values via Zod before persistence. |
+| **API / Web contract drift**                                   | `@repo/contracts` Zod v4 schemas as single source of truth shared between NestJS `ZodValidationPipe` and Next.js `react-hook-form` / SWR hooks, enforced by CI `check-types`.                                                                     |
+| **Ollama latency or malformed JSON responses**                 | Redis + BullMQ `ai-coaching` queue + `AiJob` tracking, `z.toJSONSchema()` structured output format, strict Zod `.parse()` validation + exponential backoff retries (max 3 attempts), and deterministic `StubAiCoachProvider` fallback.            |
+| **Timezone & midnight streak edge cases**                      | Store each user's IANA timezone; resolve and persist `checkInDate` as a local `@db.Date`; treat unscheduled days neutrally in streak calculations.                                                                                                |
+| **Prompt injection via `jobTitle` or habit notes**             | Wrap user-supplied fields in delimited data blocks in prompts, exclude raw member notes from coach prompts, and validate/sanitize all LLM output lengths and enum values via Zod before persistence.                                              |

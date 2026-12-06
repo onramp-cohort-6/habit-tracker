@@ -4,15 +4,15 @@ System architecture and technical design for **Cadence**, a multi-tenant, AI-coa
 
 ## Architecture Documents
 
-| # | Document | Scope |
-| :--- | :--- | :--- |
-| 1 | [01-system-architecture.md](./01-system-architecture.md) | High-level system architecture, key architectural decisions on `bootcamp-starter`, and Docker Compose infrastructure |
-| 2 | [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md) | `Organization` & role model, 3-layer defense-in-depth enforcement (`AuthGuard`/`RolesGuard` + `organizationId` scoping, PostgreSQL RLS, k-anonymity), and sharing consents |
-| 3 | [03-data-model.md](./03-data-model.md) | Dual-schema (`public` & `private`) Prisma 7 / PostgreSQL 18 ER diagram, `Organization`-based multi-tenancy, `UserProfile`, `triggerHash`, and default life areas |
-| 4 | [04-core-modules-and-api.md](./04-core-modules-and-api.md) | Passwordless Magic-Link auth & onboarding, `Organization` approval & invites, habit frequency semantics, dashboard formulas, and NestJS REST API surface + `@repo/contracts` |
-| 5 | [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md) | Ollama-ready TypeScript `AiCoachProvider` abstraction, BullMQ (`ai-coaching` queue) + `AiJob` tracking, Zod v4 JSON Schema structured outputs, and trigger/lifecycle rules for all 5 AI features |
-| 6 | [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md) | `bootcamp-starter` Turborepo monorepo layout, conventions, CI quality gates, Jest + Supertest + Playwright testing strategy, and key risks & mitigations |
-| 7 | [07-ui-stitch-prompts.md](./07-ui-stitch-prompts.md) | Google Stitch UI design prompts branded for **Cadence** with passwordless Magic-Link auth |
+| #   | Document                                                             | Scope                                                                                                                                                                                            |
+| :-- | :------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | [01-system-architecture.md](./01-system-architecture.md)             | High-level system architecture, key architectural decisions on `bootcamp-starter`, and Docker Compose infrastructure                                                                             |
+| 2   | [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md) | `Organization` & role model, 3-layer defense-in-depth enforcement (`AuthGuard`/`RolesGuard` + `organizationId` scoping, PostgreSQL RLS, k-anonymity), and sharing consents                       |
+| 3   | [03-data-model.md](./03-data-model.md)                               | Dual-schema (`public` & `private`) Prisma 7 / PostgreSQL 18 ER diagram, `Organization`-based multi-tenancy, `UserProfile`, `triggerHash`, and default life areas                                 |
+| 4   | [04-core-modules-and-api.md](./04-core-modules-and-api.md)           | Passwordless Magic-Link auth & onboarding, `Organization` approval & invites, habit frequency semantics, dashboard formulas, and NestJS REST API surface + `@repo/contracts`                     |
+| 5   | [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md)       | Ollama-ready TypeScript `AiCoachProvider` abstraction, BullMQ (`ai-coaching` queue) + `AiJob` tracking, Zod v4 JSON Schema structured outputs, and trigger/lifecycle rules for all 5 AI features |
+| 6   | [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md)   | `bootcamp-starter` Turborepo monorepo layout, conventions, CI quality gates, Jest + Supertest + Playwright testing strategy, and key risks & mitigations                                         |
+| 7   | [07-ui-stitch-prompts.md](./07-ui-stitch-prompts.md)                 | Google Stitch UI design prompts branded for **Cadence** with passwordless Magic-Link auth                                                                                                        |
 
 ---
 

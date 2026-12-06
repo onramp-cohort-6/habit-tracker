@@ -1,6 +1,7 @@
 # 3. PostgreSQL 18 & Prisma 7 Data Model
 
 Cadence extends the **`bootcamp-starter`** Prisma 7 schema (`packages/database/prisma/schema.prisma`, exported as `@repo/db`), preserving its dual-schema security separation:
+
 - **`private` schema**: Sensitive authentication artifacts (`Session`, `MagicLink`).
 - **`public` schema**: Organizations, users, profiles, invites, life areas, habits, check-ins, sharing consents, and AI coaching records.
 
@@ -247,9 +248,9 @@ erDiagram
 
 `packages/database/prisma/seeders/` seeds starter users (`SUPER_ADMIN`, `ORG_ADMIN`, `MEMBER`), sample organizations, and default life areas idempotently (`npm run db:seed`). Every newly created organization (`PERSONAL` or `ORGANIZATION`) is seeded with four colour-coded default life areas:
 
-| Key | Display Name | Default Colour | Sort Order |
-| :--- | :--- | :--- | :---: |
-| `career` | Career | `#3B82F6` (Blue) | 1 |
-| `health` | Health | `#10B981` (Emerald) | 2 |
-| `social` | Social | `#F59E0B` (Amber) | 3 |
-| `learning` | Learning | `#8B5CF6` (Violet) | 4 |
+| Key        | Display Name | Default Colour      | Sort Order |
+| :--------- | :----------- | :------------------ | :--------: |
+| `career`   | Career       | `#3B82F6` (Blue)    |     1      |
+| `health`   | Health       | `#10B981` (Emerald) |     2      |
+| `social`   | Social       | `#F59E0B` (Amber)   |     3      |
+| `learning` | Learning     | `#8B5CF6` (Violet)  |     4      |

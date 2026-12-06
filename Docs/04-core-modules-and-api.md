@@ -3,6 +3,7 @@
 ## Core Module Design
 
 ### A. Passwordless Auth, Organizations & Onboarding
+
 - **Magic-Link + Cookie Sessions (`bootcamp-starter` baseline)**:
   1. User enters email on `/login` (`POST /auth/magic-link`).
   2. `AuthService` creates a `private.MagicLink` token and enqueues `send-magic-link` onto the BullMQ `mail` queue; `MailProcessor` sends the email (captured by Mailpit at `:8025` in development).
@@ -15,6 +16,7 @@
   3. Inserts a `RECOMMENDATIONS` `AiJob` and enqueues it onto the BullMQ `ai-coaching` queue.
 
 ### B. Life Areas, Habits & Check-ins
+
 - **Frequency Semantics**:
   - `DAILY`: scheduled every day.
   - `WEEKDAYS`: scheduled Monday–Friday.
@@ -24,7 +26,9 @@
 - **Archive vs. Delete**: Archiving (`isArchived = true`) preserves historical check-ins and past streaks while removing the habit from active daily check-ins and future streak expectations.
 
 ### C. Dashboard & Analytics Formulas
+
 All analytics calculations live in pure, deterministic TypeScript helper functions in `apps/api/src/dashboard/` suitable for strict Jest unit testing:
+
 - **Streak Calculation**:
   - Day-scheduled habits (`DAILY`, `WEEKDAYS`, `CUSTOM_DAYS`): count consecutive **scheduled** days completed walking backward from today (or yesterday if today is not yet completed). Unscheduled rest days neither increment nor break the streak.
   - Weekly-target habits (`X_PER_WEEK`): count consecutive ISO weeks where `completedCount >= target`.
@@ -47,6 +51,7 @@ All analytics calculations live in pure, deterministic TypeScript helper functio
 Served by NestJS (`apps/api`, default port `3001`). Every endpoint is protected by default via global `AuthGuard` using the `HttpOnly` `cadence_session` cookie (`credentials: 'include'` from `apps/web`), unless marked `@Public()`. All request bodies, query params, and responses are defined as Zod v4 schemas in `@repo/contracts` and validated with `ZodValidationPipe`.
 
 ### Auth (`/auth`)
+
 - `POST /auth/magic-link` (`@Public()`) — Request a passwordless sign-in magic link
 - `POST /auth/magic-link/verify` (`@Public()`) — Verify magic-link token and set `cadence_session` cookie
 - `POST /auth/register` (`@Public()`) — Personal signup (auto-creates `PERSONAL` org) or invite-based org signup (`inviteToken`); dispatches magic link
@@ -55,6 +60,7 @@ Served by NestJS (`apps/api`, default port `3001`). Every endpoint is protected 
 - `GET /auth/me` — Returns authenticated `UserResponse`
 
 ### Organizations & Invites (`/organizations`)
+
 - `GET /organizations` (`@Roles('SUPER_ADMIN')`, pre-built) — List organizations with status filters
 - `GET /organizations/:id` (`@Roles('SUPER_ADMIN')`, pre-built) — Inspect organization details
 - `PATCH /organizations/:id/approve` (`@Roles('SUPER_ADMIN')`, pre-built) — Approve `PENDING` organization
@@ -63,11 +69,13 @@ Served by NestJS (`apps/api`, default port `3001`). Every endpoint is protected 
 - `GET /organizations/invites` (`@Roles('ORG_ADMIN', 'COACH')`) — List invites for caller's `organizationId`
 
 ### Profile & Onboarding (`/profile`)
+
 - `GET /profile`
 - `PUT /profile` — Saves profile; enqueues BullMQ `ai-coaching` recommendation refresh if `triggerHash` changed
 - `PUT /profile/sharing-consent` — Member opt-in/revoke sharing with organization coaches
 
 ### Life Areas, Habits & Check-ins
+
 - `GET /life-areas`
 - `GET /habits?archived=false`
 - `POST /habits`
@@ -78,10 +86,12 @@ Served by NestJS (`apps/api`, default port `3001`). Every endpoint is protected 
 - `GET /history?from=YYYY-MM-DD&to=YYYY-MM-DD`
 
 ### Dashboards (`/dashboard`)
+
 - `GET /dashboard/member` — Streaks, weekly completion per area, overall score, 30-day heatmap
 - `GET /dashboard/organization` (`@Roles('ORG_ADMIN', 'COACH')`) — Anonymised organization aggregates + `k >= 5` guard
 
 ### AI Coaching (`/ai`)
+
 - `GET /ai/recommendations`
 - `POST /ai/recommendations/:id/accept` — One-tap accept (creates `Habit` transactionally)
 - `POST /ai/recommendations/:id/dismiss`
