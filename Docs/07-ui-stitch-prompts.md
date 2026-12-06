@@ -1,6 +1,6 @@
 # 7. UI Design Prompts (Google Stitch)
 
-Copy-paste prompts tailored for **Google Stitch**, aligned with the multi-tenant Habit Tracker architecture.
+Copy-paste prompts tailored for **Google Stitch**, aligned with the **Cadence** multi-tenant architecture and the `bootcamp-starter` Tailwind CSS v4 + shadcn/ui design tokens.
 
 > **Usage Tip**: Paste **Step 1 (Master Prompt)** first to establish the design system, colour-coded life areas, and layout shell. Then paste each **Step 2 (Follow-up Screen Prompt)** one by one inside the same Stitch project for visual consistency across all screens.
 
@@ -9,12 +9,12 @@ Copy-paste prompts tailored for **Google Stitch**, aligned with the multi-tenant
 ## Step 1: Master Prompt (Design System + Member Dashboard)
 
 ```text
-Design a modern, calm, desktop web SaaS application for a multi-tenant AI-coached "Habit Tracker" organised by 4 colour-coded life areas.
+Design a modern, calm, desktop web SaaS application for "Cadence", a multi-tenant AI-coached habit tracking platform organised by 4 colour-coded life areas.
 
 Visual Style & Design System:
-- Aesthetic: Clean, calm wellbeing & productivity SaaS (inspired by Linear, Notion, and Apple Health).
-- Theme: Light mode with soft neutral canvas (#F8FAFC), crisp white cards (#FFFFFF), subtle 1px borders (#E2E8F0), dark slate text (#0F172A), muted secondary text (#64748B), generous whitespace, 12px card radius.
-- Typography: Clean geometric sans-serif (Inter or Plus Jakarta Sans), tabular numbers for metrics and streaks.
+- Aesthetic: Clean, calm wellbeing & productivity SaaS (inspired by Linear, Notion, and Apple Health), built on Tailwind v4 & shadcn/ui tokens.
+- Theme: Light mode with soft neutral sidebar (#FAFAFA), clean canvas (#FFFFFF / #F8FAFC), crisp white cards (#FFFFFF), subtle 1px borders (#E9EAEC), dark slate text (#111827), muted secondary text (#687588), primary brand emerald (#27A376) for primary CTAs and active states, generous whitespace, 10px–12px card radius.
+- Typography: Clean geometric sans-serif (Manrope), tabular numbers for metrics and streaks.
 - Colour-coded Life Areas (use consistently across badges, progress rings, charts, and accents):
   - Career: #3B82F6 (Blue)
   - Health: #10B981 (Emerald)
@@ -23,7 +23,7 @@ Visual Style & Design System:
 - AI Coaching elements: Soft subtle gradient/tinted card with a minimal sparkle icon to distinguish AI insights from user data without feeling loud.
 
 Layout Shell:
-- Left collapsible sidebar (240px) with app logo, tenant badge ("Personal Workspace" or organisation name), navigation links: Today, Dashboard (active), Habits, AI Suggestions, Profile & Privacy, plus a bottom user avatar/timezone indicator.
+- Left collapsible sidebar (240px) with "Cadence" brand logo, organization workspace badge ("Personal Workspace" or organisation name), navigation links: Today, Dashboard (active), Habits, AI Suggestions, Profile & Privacy, plus a bottom user avatar/timezone indicator.
 - Top header bar with page title, current date, and primary "+ New Habit" button.
 
 Main Content — Member Dashboard Screen:
@@ -48,7 +48,7 @@ Main Content — Member Dashboard Screen:
 ### Screen 2 — Today Check-in, Per-Day History & AI Habit Adjustment
 
 ```text
-Using the exact same sidebar, design system, and colour-coded life areas, design the "Today" Daily Check-in & History screen.
+Using the exact same Cadence sidebar, design system, and colour-coded life areas, design the "Today" Daily Check-in & History screen.
 
 Header:
 - Date switcher in the center (< Prev | "Today, Dec 4" with calendar date picker | Next >) so users can browse per-day history.
@@ -69,7 +69,7 @@ Main Body — Habits Grouped by Colour-Coded Life Area:
 ### Screen 3 — AI Habit Recommendations
 
 ```text
-Using the same design system and layout shell, design the "AI Suggestions" (Habit Recommendations) screen.
+Using the exact same Cadence design system and layout shell, design the "AI Suggestions" (Habit Recommendations) screen.
 
 Top Header:
 - Title: "Personalised Habit Suggestions"
@@ -91,15 +91,16 @@ Card Grid (2 columns):
 ### Screen 4 — Onboarding Wizard & Profile / Privacy Settings
 
 ```text
-Using the same design system, design two clean views (or a tabbed Profile & Onboarding layout):
+Using the exact same Cadence design system, design two clean views (or a tabbed Profile & Onboarding layout):
 
 1. Onboarding Card (centered, max-width 640px, step indicator "Step 2 of 3"):
    - Captures:
-     - Age (number input)
+     - Date of Birth (date picker input)
      - Job Title / Role (text input, e.g., "Product Designer")
      - Personal Goals (multi-select selectable chips + custom input, e.g., "Reduce burnout", "Get promoted", "Read more", "Improve sleep")
      - Stress Level (interactive 1–10 segmented slider with colour shift from calm green to amber/coral)
      - Average Sleep Hours (slider/numeric input, e.g., "6.5 hrs")
+     - Timezone selector (auto-detected IANA timezone, e.g., "Africa/Johannesburg")
    - Small info callout: "Updating your job, goals, or stress level automatically refreshes your AI habit suggestions."
    - Primary CTA: "Save & Generate My Habits".
 
@@ -112,7 +113,7 @@ Using the same design system, design two clean views (or a tabbed Profile & Onbo
 ### Screen 5 — Habits CRUD & Archive Management
 
 ```text
-Using the same design system and layout shell, design the "Habits" management screen with an open "Create / Edit Habit" modal overlay.
+Using the exact same Cadence design system and layout shell, design the "Habits" management screen with an open "Create / Edit Habit" modal overlay.
 
 Background Screen:
 - Filter bar: Active / Archived tabs, Life Area filter pills (Career, Health, Social, Learning), search input, and "+ New Habit" primary button.
@@ -126,19 +127,19 @@ Open Modal ("Create Habit"):
 ### Screen 6 — Coach / Admin Console (Multi-Tenant Anonymised View)
 
 ```text
-Using the same design system, design the "Coach & Admin Console" for an organisation tenant (e.g., "Acme Corp Wellbeing Program").
+Using the same Cadence design system, design the "Coach & Admin Console" for an organisation (e.g., "TechCorp Wellbeing Program").
 
 Sidebar difference:
-- Role badge: "Coach Console" with navigation items: Program Overview (active), Program Insights, Team Invites, Tenant Settings.
+- Role badge: "Coach Console" with navigation items: Program Overview (active), Program Insights, Team Invites, Settings.
 
 Top Privacy Banner (calm blue/slate info bar):
-- Lock/shield icon: "Privacy Protected — Showing anonymised, aggregated tenant metrics only. Individual habit entries are never displayed unless explicitly shared by a member."
+- Lock/shield icon: "Privacy Protected — Showing anonymised, aggregated organisation metrics only. Individual habit entries are never displayed unless explicitly shared by a member."
 
 Main Content:
 1. KPI Strip (4 cards):
    - Active Members (e.g., "42 / 50 members")
    - 7-Day Participation Rate (e.g., "84%", "+6% vs last week")
-   - Tenant Average Score (e.g., "73 / 100")
+   - Organisation Average Score (e.g., "73 / 100")
    - Most Improved Area ("Health +11%")
 2. AI Program Insights Card (prominent executive card):
    - Sparkle icon: "AI Program Insights · Organisation Trends"
@@ -152,18 +153,22 @@ Main Content:
    - Compact "Shared With You (Opt-in)" card showing only 2 members who explicitly enabled sharing, with an empty-state note for privacy.
 ```
 
-### Screen 7 — Auth (Personal Sign Up, Organisation Setup & Invite Join)
+### Screen 7 — Auth (Passwordless Magic-Link Sign In, Personal Sign Up & Organisation Setup)
 
 ```text
-Using the same calm wellbeing SaaS design system, design a split-screen Authentication page.
+Using the same calm wellbeing SaaS design system for "Cadence", design a split-screen Passwordless Magic-Link Authentication page (no password inputs).
 
-Left Panel (subtle gradient + preview):
-- Brand logo & tagline: "Build balanced habits across Career, Health, Social, and Learning — guided by private AI coaching."
+Left Panel (subtle emerald-tinted gradient + preview):
+- Brand logo "Cadence" & tagline: "Build balanced habits across Career, Health, Social, and Learning — guided by private AI coaching."
 - Clean visual preview cards showing the 4 colour-coded life area pills and a sample AI Weekly Insight card.
 
 Right Panel (Auth Card):
-- Mode switcher tabs: "Individual (Personal)" and "Organisation (HR / Coaching / University)".
-- Fields: Email, Password, Full Name (and Organisation Name when Organisation tab is selected).
+- Mode switcher tabs: "Sign In", "Personal Sign Up", and "Organisation Setup".
+- Passwordless fields (no password field anywhere):
+  - "Sign In": Work or personal Email input.
+  - "Personal Sign Up": Full Name + Email input.
+  - "Organisation Setup": Full Name + Email + Organisation Name + optional Website input (noting pending super-admin approval).
+- Primary CTA button: "Send Magic Link".
+- Include a clean post-submit confirmation state card: mail icon, "Check your email", "We sent a 15-minute sign-in link to you@example.com", and a subtle "Resend link" action.
 - Subtle link below: "Have an organisation invite link? Join your team".
-- Clean "Sign In" / "Create Account" primary CTA button.
 ```

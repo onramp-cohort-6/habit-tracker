@@ -1,24 +1,24 @@
-# Habit Tracker — Architecture & Design Documentation
+# Cadence — Architecture & Design Documentation
 
-System architecture and technical design for the multi-tenant, AI-coached Habit Tracker organised by life areas (**Career**, **Health**, **Social**, **Learning**), built around **PostgreSQL (Docker Compose)**, an **Ollama-ready AI gateway**, and a modular **Angular (Signals, Standalone) + .NET Minimal APIs** stack.
+System architecture and technical design for **Cadence**, a multi-tenant, AI-coached habit tracking platform organised by life areas (**Career**, **Health**, **Social**, **Learning**), built on the **`bootcamp-starter`** Turborepo skeleton: **Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui**, **NestJS 11 (Node.js 24, `@nestjs/platform-express` adapter)**, **PostgreSQL 18 via Prisma 7**, **Redis 8 + BullMQ**, **Mailpit**, **Zod shared contracts (`@repo/contracts`)**, and an **Ollama-ready AI gateway**.
 
 ## Architecture Documents
 
 | # | Document | Scope |
 | :--- | :--- | :--- |
-| 1 | [01-system-architecture.md](./01-system-architecture.md) | High-level system architecture, key architectural decisions, and Docker Compose infrastructure |
-| 2 | [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md) | Tenant & role model, 3-layer defense-in-depth enforcement (JWT, PostgreSQL RLS, k-anonymity), and sharing consents |
-| 3 | [03-data-model.md](./03-data-model.md) | PostgreSQL ER diagram, tables, indexing, timezone-safe check-in dates, `trigger_hash`, and default life areas |
-| 4 | [04-core-modules-and-api.md](./04-core-modules-and-api.md) | Auth & onboarding, habit frequency semantics, dashboard analytics formulas, and REST API surface |
-| 5 | [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md) | Ollama-ready `IAiCoachProvider` abstraction, async outbox flow, and trigger/lifecycle rules for all 5 AI features |
-| 6 | [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md) | Feature-first repository layout, testing strategy, and key risks & mitigations |
-| 7 | [07-ui-stitch-prompts.md](./07-ui-stitch-prompts.md) | Google Stitch UI design prompts (Master Prompt + 6 follow-up screens) |
+| 1 | [01-system-architecture.md](./01-system-architecture.md) | High-level system architecture, key architectural decisions on `bootcamp-starter`, and Docker Compose infrastructure |
+| 2 | [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md) | `Organization` & role model, 3-layer defense-in-depth enforcement (`AuthGuard`/`RolesGuard` + `organizationId` scoping, PostgreSQL RLS, k-anonymity), and sharing consents |
+| 3 | [03-data-model.md](./03-data-model.md) | Dual-schema (`public` & `private`) Prisma 7 / PostgreSQL 18 ER diagram, `Organization`-based multi-tenancy, `UserProfile`, `triggerHash`, and default life areas |
+| 4 | [04-core-modules-and-api.md](./04-core-modules-and-api.md) | Passwordless Magic-Link auth & onboarding, `Organization` approval & invites, habit frequency semantics, dashboard formulas, and NestJS REST API surface + `@repo/contracts` |
+| 5 | [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md) | Ollama-ready TypeScript `AiCoachProvider` abstraction, BullMQ (`ai-coaching` queue) + `AiJob` tracking, Zod v4 JSON Schema structured outputs, and trigger/lifecycle rules for all 5 AI features |
+| 6 | [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md) | `bootcamp-starter` Turborepo monorepo layout, conventions, CI quality gates, Jest + Supertest + Playwright testing strategy, and key risks & mitigations |
+| 7 | [07-ui-stitch-prompts.md](./07-ui-stitch-prompts.md) | Google Stitch UI design prompts branded for **Cadence** with passwordless Magic-Link auth |
 
 ---
 
-## Open Design Decisions to Finalize Before Implementation
+## Design Decisions & Open Items
 
-- [ ] **Tech Stack Confirmation**: Confirm **Angular (Signals, Standalone) + .NET 9 Minimal APIs + PostgreSQL** (or choose an alternative stack).
-- [ ] **Habit Adjustment Rule**: Confirm whether the "repeatedly missed" trigger should be **3 missed scheduled check-ins in 7 days**, **< 40% completion over 14 days**, or configurable per tenant.
+- [x] **Tech Stack Confirmation**: Finalized on the **`bootcamp-starter`** skeleton — Turborepo monorepo, **Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui** (`apps/web`), **NestJS 11 on Node.js 24 with `@nestjs/platform-express`** (`apps/api`), **Prisma 7 + PostgreSQL 18** (`@repo/db`), **Redis 8 + BullMQ**, **Mailpit**, **Zod v4 shared contracts** (`@repo/contracts`), and passwordless **Magic-Link + `HttpOnly` session cookie** authentication.
+- [ ] **Habit Adjustment Rule**: Confirm whether the "repeatedly missed" trigger should be **3 missed scheduled check-ins in 7 days**, **< 40% completion over 14 days**, or configurable per organization.
 - [ ] **Sharing with Coach**: Decide whether member sharing is **all-or-nothing (opt-in summary vs. private)** or **per-habit sharing**.
-- [ ] **Docker Compose Ollama Profile**: Confirm including Ollama under an optional Docker profile (`docker compose --profile ai up`) so PostgreSQL can run standalone now and Ollama can be enabled later with a single flag.
+- [ ] **Docker Compose Ollama Profile**: Confirm including Ollama under an optional Docker profile (`docker compose --profile ai up -d`) so PostgreSQL, Redis, and Mailpit can run standalone now and Ollama can be enabled later with a single flag.
