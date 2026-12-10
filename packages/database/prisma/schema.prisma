@@ -128,7 +128,7 @@ model User {
 
   habits           Habit[]
   checkIns         HabitCheckIn[]
-  sharingConsent   SharingConsent?
+  sharingConsents  SharingConsent[]
   recommendations  AiRecommendation[]
   habitAdjustments AiHabitAdjustment[]
   weeklyInsights   AiWeeklyInsight[]
@@ -337,7 +337,7 @@ model HabitCheckIn {
 model SharingConsent {
   id             String       @id @default(uuid())
   organizationId String
-  userId         String       @unique // one consent record per member; revoking sets revokedAt
+  userId         String // one row per grant; revoking sets revokedAt, so history is kept
   scope          SharingScope @default(NONE)
   grantedAt      DateTime?
   revokedAt      DateTime?
@@ -348,6 +348,7 @@ model SharingConsent {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
+  @@index([userId, revokedAt])
   @@schema("public")
 }
 
