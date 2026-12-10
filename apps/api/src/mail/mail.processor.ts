@@ -10,8 +10,16 @@ interface SendMagicLinkJobData {
   userName?: string;
 }
 
+export interface SendInviteJobData {
+  email: string;
+  inviteUrl: string;
+  organizationName: string;
+  inviterName: string;
+  role: 'MEMBER' | 'COACH';
+}
+
 // Add more job payloads to this union as you add jobs
-type MailJobData = SendMagicLinkJobData;
+type MailJobData = SendMagicLinkJobData | SendInviteJobData;
 
 @Processor(MAIL_QUEUE)
 export class MailProcessor extends WorkerHost {
@@ -26,7 +34,10 @@ export class MailProcessor extends WorkerHost {
 
     switch (job.name) {
       case MAIL_JOBS.SEND_MAGIC_LINK:
-        await this.handleSendMagicLink(job.data);
+        await this.handleSendMagicLink(job.data as SendMagicLinkJobData);
+        break;
+      case MAIL_JOBS.SEND_INVITE:
+        await this.handleSendInvite(job.data as SendInviteJobData);
         break;
       default:
         this.logger.warn(`Unknown job type: ${job.name}`);
@@ -52,5 +63,25 @@ export class MailProcessor extends WorkerHost {
       this.logger.error(`Failed to send magic link email to ${email}`);
       throw new Error(`Failed to send email to ${email}`);
     }
+  }
+
+  private async handleSendInvite(data: SendInviteJobData): Promise<void> {
+    const { email, inviteUrl, organizationName, inviterName, role } = data;
+    const roleLabel = role === 'COACH' ? 'a coach' : 'a member';
+
+    const text = `Hello,\n\n${inviterName} invited you to join ${organizationName} on Cadence as ${roleLabel}.\n\nCreate your account with this link:\n\n${inviteUrl}\n\nThis invite expires in 7 days.\n\nIf you weren't expecting this invite, you can safely ignore this email.`;
+
+    const success = await this.mailService.sendEmail({
+      to: email,
+      from: 'no-reply@cadence.local',
+      subject: `You're invited to join ${organizationName} on Cadence`,
+      text,
+    });
+
+    if (!success) {
+      // Never log the invite URL: it is the credential
+      throw new Error(`Failed to send invite email to ${email}`);
+    }
+    this.logger.log(`Invite email sent to ${email}`);
   }
 }
