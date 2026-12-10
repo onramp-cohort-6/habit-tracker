@@ -1,4 +1,5 @@
 export * from './organization-status.schema';
+export * from './organization-type.schema';
 export * from './organization-list.request';
 export * from './organization-list.response';
 export * from './organization-detail.response';

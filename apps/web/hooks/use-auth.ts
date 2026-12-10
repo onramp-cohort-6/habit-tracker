@@ -10,6 +10,9 @@ import type {
   MagicLinkResponse,
   MagicLinkVerifyRequest,
   MagicLinkVerifyResponse,
+  RegisterOrganizationRequest,
+  RegisterRequest,
+  RegisterResponse,
   UserResponse,
 } from '@repo/contracts';
 
@@ -70,6 +73,17 @@ export function useAuth() {
     return apiPost<MagicLinkResponse>('/auth/magic-link', data);
   }, []);
 
+  const register = useCallback(async (data: RegisterRequest) => {
+    return apiPost<RegisterResponse>('/auth/register', data);
+  }, []);
+
+  const registerOrganization = useCallback(
+    async (data: RegisterOrganizationRequest) => {
+      return apiPost<RegisterResponse>('/auth/register-organization', data);
+    },
+    [],
+  );
+
   const verifyMagicLink = useCallback(
     async (data: MagicLinkVerifyRequest) => {
       const result = await apiPost<MagicLinkVerifyResponse>(
@@ -89,6 +103,8 @@ export function useAuth() {
 
   return {
     requestMagicLink,
+    register,
+    registerOrganization,
     verifyMagicLink,
     logout,
   };

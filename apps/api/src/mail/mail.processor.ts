@@ -37,12 +37,12 @@ export class MailProcessor extends WorkerHost {
     const { email, magicLink, userName } = data;
 
     const greeting = userName ? `Hello ${userName},` : 'Hello,';
-    const text = `${greeting}\n\nClick the link below to sign in to your account:\n\n${magicLink}\n\nThis link will expire in 15 minutes.\n\nIf you didn't request this link, you can safely ignore this email.`;
+    const text = `${greeting}\n\nClick the link below to sign in to Cadence:\n\n${magicLink}\n\nThis link will expire in 15 minutes.\n\nIf you didn't request this link, you can safely ignore this email.`;
 
     const success = await this.mailService.sendEmail({
       to: email,
-      from: 'no-reply@bootcamp-starter.local',
-      subject: 'Sign in to Bootcamp Starter',
+      from: 'no-reply@cadence.local',
+      subject: 'Your Cadence sign-in link',
       text,
     });
 
