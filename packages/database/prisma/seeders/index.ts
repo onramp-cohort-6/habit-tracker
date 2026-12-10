@@ -1,6 +1,9 @@
 import { prisma } from '../../src/client';
 import { seedSuperAdmins, seedOrgAdmins, seedMembers } from './seedUsers';
-import { seedOrganizations } from './seedOrganizations';
+import {
+  seedOrganizations,
+  seedPersonalOrganizations,
+} from './seedOrganizations';
 
 async function main() {
   // Seed users first (org admins need to exist before organizations)
@@ -10,8 +13,11 @@ async function main() {
   // Seed organizations (links org admins to their orgs)
   await seedOrganizations(prisma);
 
-  // Members belong to an organization, so they come last
+  // Members and coaches belong to an organization, so they come after it
   await seedMembers(prisma);
+
+  // Personal signups own their own PERSONAL organization
+  await seedPersonalOrganizations(prisma);
 }
 main()
   .then(async () => {

@@ -1,4 +1,13 @@
 import { PrismaClient } from '../../src/generated/prisma/client';
+import { createDefaultLifeAreas } from '../../src/life-areas';
+
+/** "TechCorp Solutions" → "techcorp-solutions" */
+export function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
 
 interface OrganizationSeed {
   name: string;
@@ -97,12 +106,16 @@ export async function seedOrganizations(prisma: PrismaClient) {
       continue;
     }
 
-    // Upsert on the creator (unique per organization) so the seed can be re-run
+    // Upsert on the creator (unique per organization) so the seed can be re-run.
+    // The update branch backfills the Cadence fields on orgs seeded before them.
+    const slug = slugify(org.name);
     const createdOrg = await prisma.organization.upsert({
       where: { createdById: orgAdmin.id },
-      update: {},
+      update: { type: 'ORGANIZATION', slug },
       create: {
         name: org.name,
+        type: 'ORGANIZATION',
+        slug,
         description: org.description,
         website: org.website,
         status: org.status,
@@ -123,10 +136,56 @@ export async function seedOrganizations(prisma: PrismaClient) {
       data: { organizationId: createdOrg.id },
     });
 
+    await createDefaultLifeAreas(prisma, createdOrg.id);
+
     console.log(
       `  Seeded organization: ${org.name} (${org.status}) - Admin: ${orgAdmin.email}`,
     );
   }
 
   console.log(`Organizations seeded: ${ORGANIZATIONS.length} total`);
+}
+
+// Users who signed up on their own: each owns a 1-member PERSONAL org
+const PERSONAL_USERS = [
+  {
+    email: 'personal@example.com',
+    name: 'Pat Personal',
+  },
+];
+
+export async function seedPersonalOrganizations(prisma: PrismaClient) {
+  console.log('Seeding personal users...');
+
+  for (const personalUser of PERSONAL_USERS) {
+    const user = await prisma.user.upsert({
+      where: { email: personalUser.email },
+      update: {},
+      create: { ...personalUser, isConfirmed: true, role: 'MEMBER' },
+    });
+
+    const organization = await prisma.organization.upsert({
+      where: { createdById: user.id },
+      update: {},
+      create: {
+        name: `${personalUser.name}'s space`,
+        type: 'PERSONAL',
+        status: 'ACTIVE', // personal orgs need no super admin approval
+        slug: slugify(personalUser.email.split('@')[0] ?? personalUser.name),
+        createdById: user.id,
+        approvedAt: new Date(),
+      },
+    });
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { organizationId: organization.id },
+    });
+
+    await createDefaultLifeAreas(prisma, organization.id);
+  }
+
+  console.log(
+    `Personal users: ${PERSONAL_USERS.map((u) => u.email).join(', ')} seeded.`,
+  );
 }
