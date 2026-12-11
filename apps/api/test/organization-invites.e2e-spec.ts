@@ -97,9 +97,8 @@ describe('Organization invites (e2e)', () => {
     const ids = users.map((u) => u.id);
     // Clears the Redis cache as well as the DB rows
     await Promise.all(ids.map((id) => sessions.deleteAllUserSessions(id)));
-    await prisma.organization.deleteMany({
-      where: { createdById: { in: ids } },
-    });
+    // Deleting the creators also deletes their organizations (and everything
+    // in them); one statement, so no member is left behind to block it
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     await app.close();
   });

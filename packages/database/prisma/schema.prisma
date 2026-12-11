@@ -122,10 +122,12 @@ model User {
   sessions              Session[]
   magicLinks            MagicLink[]
   profile               UserProfile?
-  organization          Organization?  @relation("OrganizationMembers", fields: [organizationId], references: [id], onDelete: SetNull)
+  // NoAction: an organization cannot be deleted while it still has members
+  organization          Organization?  @relation("OrganizationMembers", fields: [organizationId], references: [id], onDelete: NoAction)
   createdOrganization   Organization?  @relation("OrganizationCreator")
   approvedOrganizations Organization[] @relation("OrganizationApprover")
 
+  lifeAreas        LifeArea[]
   habits           Habit[]
   checkIns         HabitCheckIn[]
   sharingConsents  SharingConsent[]
@@ -134,6 +136,9 @@ model User {
   weeklyInsights   AiWeeklyInsight[]
   aiJobs           AiJob[]
 
+  // Target of the tenant-safe composite foreign keys below: a row that names
+  // both a user and an organization must name the user's own organization
+  @@unique([id, organizationId])
   @@index([organizationId])
   @@schema("public")
 }
@@ -166,9 +171,11 @@ model UserProfile {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  // Needed by the one-to-one composite relation to User
+  @@unique([userId, organizationId])
   @@index([organizationId])
   @@schema("public")
 }
@@ -216,7 +223,10 @@ model Organization {
   updatedAt    DateTime           @updatedAt
   approvedAt   DateTime? // When super admin approved
 
-  createdBy  User   @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  // Deleting the creator deletes the organization, which only succeeds once no
+  // other member is left (User.organization is NoAction). A personal account
+  // therefore takes its personal space with it.
+  createdBy  User   @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: Cascade)
   approvedBy User?  @relation("OrganizationApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   users      User[] @relation("OrganizationMembers")
 
@@ -259,21 +269,27 @@ model OrganizationInvite {
 model LifeArea {
   id             String   @id @default(uuid())
   organizationId String
-  key            String // career | health | social | learning
+  userId         String? // null: shared by the whole organization; set: private to that member
+  key            String? // career | health | social | learning for the defaults; null for member-added areas
   name           String
   colorHex       String
   sortOrder      Int
   isDefault      Boolean  @default(false)
+  isArchived     Boolean  @default(false) // areas with habits are archived, never deleted
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User?              @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
   habits          Habit[]
   recommendations AiRecommendation[]
   weakestIn       AiWeeklyInsight[]
 
   // Also serves as the organizationId index (leading column)
   @@unique([organizationId, key])
+  @@unique([id, organizationId])
+  // A member cannot add two areas with the same name; also the userId index
+  @@unique([userId, name])
   @@schema("public")
 }
 
@@ -292,8 +308,11 @@ model Habit {
   updatedAt       DateTime      @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lifeArea     LifeArea     @relation(fields: [lifeAreaId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  // Restrict: deleting a life area must never delete habits; archive it instead
+  lifeArea     LifeArea     @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  // Single-column on purpose: SetNull on a composite key would also null
+  // organizationId. The habits service checks the parent is the same user's habit.
   parentHabit  Habit?       @relation("HabitLineage", fields: [parentHabitId], references: [id], onDelete: SetNull)
   childHabits  Habit[]      @relation("HabitLineage")
 
@@ -301,6 +320,8 @@ model Habit {
   adjustments             AiHabitAdjustment[]
   acceptedRecommendations AiRecommendation[]
 
+  // Target of the composite foreign keys from check-ins and adjustments
+  @@unique([id, organizationId, userId])
   // Leading organizationId also covers the organizationId index
   @@index([organizationId, userId, isArchived])
   @@index([userId])
@@ -321,7 +342,8 @@ model HabitCheckIn {
   updatedAt      DateTime      @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  habit        Habit        @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  // The check-in's organization and user must match its habit's
+  habit        Habit        @relation(fields: [habitId, organizationId, userId], references: [id, organizationId, userId], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Also serves as the habitId index (leading column)
@@ -345,7 +367,7 @@ model SharingConsent {
   updatedAt      DateTime     @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
 
   @@index([organizationId])
   @@index([userId, revokedAt])
@@ -370,8 +392,9 @@ model AiRecommendation {
   updatedAt                DateTime             @updatedAt
 
   organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lifeArea      LifeArea     @relation(fields: [lifeAreaId], references: [id], onDelete: Cascade)
+  user          User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  lifeArea      LifeArea     @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  // Single-column on purpose (SetNull); the service checks the habit's tenant
   acceptedHabit Habit?       @relation(fields: [acceptedHabitId], references: [id], onDelete: SetNull)
 
   // Leading organizationId also covers the organizationId index
@@ -399,7 +422,7 @@ model AiHabitAdjustment {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  habit        Habit        @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  habit        Habit        @relation(fields: [habitId, organizationId, userId], references: [id, organizationId, userId], onDelete: Cascade)
 
   // Leading organizationId also covers the organizationId index
   @@index([organizationId, userId, status])
@@ -419,7 +442,8 @@ model AiWeeklyInsight {
   createdAt         DateTime @default(now())
 
   organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  // Single-column on purpose (SetNull); the service checks the area's tenant
   weakestLifeArea LifeArea?    @relation(fields: [weakestLifeAreaId], references: [id], onDelete: SetNull)
 
   // One insight per user per ISO week; also serves as the userId index
@@ -462,7 +486,7 @@ model AiJob {
   processedAt    DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
 
   @@index([organizationId])
   @@index([userId])

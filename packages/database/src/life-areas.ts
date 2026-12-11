@@ -1,6 +1,10 @@
 import type { Prisma, PrismaClient } from './generated/prisma/client';
 
-/** The four life areas every new organization (PERSONAL or ORGANIZATION) starts with. */
+/**
+ * The four life areas every new organization (PERSONAL or ORGANIZATION) starts
+ * with. They are shared by the whole organization (userId is null); areas a
+ * member adds themselves carry their userId and no key.
+ */
 export const DEFAULT_LIFE_AREAS = [
   { key: 'career', name: 'Career', colorHex: '#3B82F6', sortOrder: 1 },
   { key: 'health', name: 'Health', colorHex: '#10B981', sortOrder: 2 },

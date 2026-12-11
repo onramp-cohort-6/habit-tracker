@@ -60,9 +60,8 @@ describe('Sharing consent (e2e)', () => {
 
   afterAll(async () => {
     await Promise.all(userIds.map((id) => sessions.deleteAllUserSessions(id)));
-    await prisma.organization.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    // Deleting the creators also deletes their organizations (and everything
+    // in them); one statement, so no member is left behind to block it
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
