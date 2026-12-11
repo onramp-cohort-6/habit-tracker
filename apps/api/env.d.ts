@@ -4,5 +4,6 @@ declare namespace NodeJS {
     REDIS_URL: string;
     APP_URL: string;
     MAILPIT_URL?: string;
+    DEV_LOGIN_ENABLED?: 'true' | 'false';
   }
 }

@@ -8,6 +8,8 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1),
   APP_URL: z.url(),
   MAILPIT_URL: z.url().optional(),
+  // Development-only quick sign-in for seeded demo accounts (never in production)
+  DEV_LOGIN_ENABLED: z.enum(['true', 'false']).default('false'),
 });
 
 /**

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { CheckEmail } from './_components/check-email';
 import { OrganizationSignupForm } from './_components/organization-signup-form';
 import { PersonalSignupForm } from './_components/personal-signup-form';
+import { DevAccounts } from './_components/dev-accounts';
 import { SignInForm } from './_components/sign-in-form';
 
 const MODES = [
@@ -169,6 +170,8 @@ function LoginContent() {
                   <br />
                   No password required.
                 </p>
+
+                <DevAccounts />
               </>
             )}
           </div>
