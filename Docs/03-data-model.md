@@ -20,6 +20,7 @@ erDiagram
     USERS ||--o{ MAGIC_LINKS : "verifies"
     USERS ||--o| USER_PROFILES : "has"
     USERS ||--o{ HABITS : "owns"
+    USERS |o--o{ LIFE_AREAS : "adds_private"
     LIFE_AREAS ||--o{ HABITS : "categorises"
     HABITS ||--o{ HABIT_CHECK_INS : "tracks"
     HABITS ||--o{ HABITS : "parent_habit_lineage"
@@ -105,11 +106,13 @@ erDiagram
     LIFE_AREAS {
         uuid id PK
         uuid organization_id FK
-        text key "career | health | social | learning"
+        uuid user_id FK "null = shared by the org; set = private to that member"
+        text key "career | health | social | learning; null for member-added"
         text name
         text color_hex
         int sort_order
         boolean is_default
+        boolean is_archived
         timestamptz created_at
         timestamptz updated_at
     }
@@ -231,8 +234,19 @@ erDiagram
   - Every model declares `@@schema("public")` or `@@schema("private")`.
   - UUID primary keys (`@id @default(uuid())`) and `createdAt`/`updatedAt` timestamps on every mutable model.
   - Every non-unique foreign key is explicitly indexed with `@@index([fkField])`, and every domain model carries `@@index([organizationId])`.
-  - `onDelete: Cascade` for owned children (habits, check-ins, sessions, magic links) and `onDelete: SetNull` for soft references (approver, `parentHabitId`, `acceptedHabitId`).
+  - `onDelete: Cascade` only where the parent truly owns the child (a user's sessions, magic links, habits, check-ins, profile and AI records; an organization's invites and data). See **Delete Rules** below for the exceptions.
+  - `onDelete: SetNull` for soft references (approver, `parentHabitId`, `acceptedHabitId`, `weakestLifeAreaId`).
   - Never hand-edit generated Prisma migration SQL; edit `packages/database/prisma/schema.prisma` and run `npm run db:migrate -- --name <change>` (with `--create-only` for custom PostgreSQL RLS policy migrations).
+- **Tenant-Safe Foreign Keys**: a row that names both an organization and a user, life area or habit references the composite key `(id, organizationId)` instead of `id` alone, so PostgreSQL itself rejects a row that points into another tenant:
+  - `Habit (userId, organizationId)` → `User (id, organizationId)` and `Habit (lifeAreaId, organizationId)` → `LifeArea (id, organizationId)`.
+  - `HabitCheckIn` and `AiHabitAdjustment` `(habitId, organizationId, userId)` → `Habit (id, organizationId, userId)`: the check-in's organization **and** owner must match the habit's.
+  - `UserProfile`, `SharingConsent`, `AiRecommendation`, `AiWeeklyInsight`, `AiJob` and member-added `LifeArea` rows reference `User (id, organizationId)`; `AiRecommendation` also references `LifeArea (id, organizationId)`.
+  - The three optional `SetNull` references (`Habit.parentHabitId`, `AiRecommendation.acceptedHabitId`, `AiWeeklyInsight.weakestLifeAreaId`) stay single-column, because `SetNull` on a composite key would also null the required `organizationId`. Their services must check the tenant before writing.
+- **Delete Rules**:
+  - `Habit → LifeArea` is `Restrict`: deleting a life area never deletes habits. Areas in use are archived (`isArchived`) instead.
+  - `User → Organization` is `NoAction`: an organization cannot be deleted while it still has members (use `status` `SUSPENDED` / `INACTIVE` to switch it off).
+  - `Organization → createdBy` is `Cascade`: deleting the account that created an organization deletes the organization too, which only succeeds once no other member is left. A personal account therefore takes its personal space with it.
+- **Shared and Private Life Areas**: the four defaults have `userId = null` and are shared by the whole organization. A member can add their own areas (`userId` = that member, `key` = null), visible only to them: list queries filter `organizationId = :org AND (userId IS NULL OR userId = :me)`. `@@unique([userId, name])` stops duplicates per member. The habit service must also check that a habit only uses a shared area or one of its own user's areas, which a foreign key cannot express.
 - **Idempotent Check-ins**: `@@unique([habitId, checkInDate])` on `HabitCheckIn` supports clean `INSERT ... ON CONFLICT DO UPDATE` / Prisma `upsert` toggles for daily check-ins.
 - **Timezone-Safe Local Dates**: `checkInDate` is stored as `@db.Date` resolved in the user's IANA timezone (`users.timezone`, e.g., `Africa/Johannesburg`, `America/New_York`), preventing streaks from breaking around midnight UTC.
 - **Deterministic Auto-Refresh Detection**: `triggerHash = SHA256(normalized(jobTitle) + sorted(goals) + stressLevel)` on `UserProfile` detects when `goals`, `stressLevel`, or `jobTitle` change—avoiding unnecessary BullMQ/AI jobs when unrelated fields like `sleepHours` or `bio` are updated.
@@ -246,7 +260,7 @@ erDiagram
 
 ## Seeded Default Life Areas & Starter Data
 
-`packages/database/prisma/seeders/` seeds starter users (`SUPER_ADMIN`, `ORG_ADMIN`, `MEMBER`), sample organizations, and default life areas idempotently (`npm run db:seed`). Every newly created organization (`PERSONAL` or `ORGANIZATION`) is seeded with four colour-coded default life areas:
+`packages/database/prisma/seeders/` seeds starter users (`SUPER_ADMIN`, `ORG_ADMIN`, `MEMBER`), sample organizations, and default life areas idempotently (`npm run db:seed`). Every newly created organization (`PERSONAL` or `ORGANIZATION`) is seeded with four colour-coded default life areas, shared by every member of that organization (members can add private ones of their own, see above):
 
 | Key        | Display Name | Default Colour      | Sort Order |
 | :--------- | :----------- | :------------------ | :--------: |

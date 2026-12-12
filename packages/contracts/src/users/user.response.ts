@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { userRoleSchema } from './user-role.schema';
+import { userOrganizationResponseSchema } from './user-organization.response';
 
 // Response from /auth/me endpoint
 export const userResponseSchema = z.object({
@@ -8,6 +9,9 @@ export const userResponseSchema = z.object({
   name: z.string(),
   role: userRoleSchema,
   organizationId: z.uuid().nullable(),
+  // null for SUPER_ADMIN users, who belong to no organization
+  organization: userOrganizationResponseSchema.nullable(),
   isConfirmed: z.boolean(),
+  onboardingCompleted: z.boolean(),
 });
 export type UserResponse = z.infer<typeof userResponseSchema>;

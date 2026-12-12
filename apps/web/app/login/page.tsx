@@ -1,157 +1,234 @@
 'use client';
 
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
-import Image from 'next/image';
-import { magicLinkRequestSchema, type MagicLinkRequest } from '@repo/contracts';
-import { useAuth } from '@/hooks/use-auth';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { ApiError } from '@/lib/api';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Sparkles } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { CadenceLogo } from '@/components/brand/cadence-logo';
+import { LIFE_AREA_STYLES } from '@/components/brand/life-areas';
+import { CheckEmail } from './_components/check-email';
+import { DevAccounts } from './_components/dev-accounts';
+import { OrganizationSignupForm } from './_components/organization-signup-form';
+import { PersonalSignupForm } from './_components/personal-signup-form';
+import { SignInForm } from './_components/sign-in-form';
 
-export default function LoginPage() {
-  const { requestMagicLink } = useAuth();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+type View = 'signup' | 'signin' | 'invite';
+type Workspace = 'individual' | 'organization';
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<MagicLinkRequest>({
-    resolver: zodResolver(magicLinkRequestSchema),
-  });
+const HEADINGS: Record<View, { title: string; subtitle: string }> = {
+  signup: {
+    title: 'Create your workspace',
+    subtitle:
+      'Start tracking habits privately or set up an organisation program.',
+  },
+  signin: {
+    title: 'Welcome back',
+    subtitle: 'Sign in to continue your daily check-ins and AI coaching.',
+  },
+  invite: {
+    title: 'Join your team',
+    subtitle: 'Paste your organisation invite link to join privately.',
+  },
+};
 
-  const onSubmit = async (data: MagicLinkRequest) => {
-    setIsSubmitting(true);
-    try {
-      await requestMagicLink(data);
-      toast.success('Magic link sent! Check your email to log in.');
-      reset();
-    } catch (error) {
-      if (error instanceof ApiError) {
-        toast.error(error.message);
-      } else {
-        toast.error('Something went wrong. Please try again.');
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+const WORKSPACES: { id: Workspace; label: string }[] = [
+  { id: 'individual', label: 'Individual (Personal)' },
+  { id: 'organization', label: 'Organisation (HR / Coaching)' },
+];
+
+function HeroPanel() {
+  return (
+    <section className="flex flex-col justify-between gap-8 border-b border-outline-variant bg-gradient-to-br from-surface via-ai-surface to-ai-surface-end p-8 lg:min-h-screen lg:border-r lg:border-b-0 lg:p-12">
+      <div className="flex items-center gap-2.5">
+        <CadenceLogo size={28} />
+        <span className="font-headline text-headline-lg text-on-surface">
+          Cadence
+        </span>
+      </div>
+
+      <div className="flex max-w-lg flex-col gap-6">
+        <h1 className="font-headline text-display-md-mobile text-balance text-on-surface lg:text-display-md">
+          Build balanced habits across Career, Health, Social, and Learning —
+          guided by private AI coaching.
+        </h1>
+
+        <ul className="flex flex-wrap gap-2.5" aria-label="Life areas">
+          {LIFE_AREA_STYLES.map((area) => (
+            <li
+              key={area.key}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label-lg',
+                area.pill,
+              )}
+            >
+              <span
+                className={cn('h-2.5 w-2.5 rounded-full', area.dot)}
+                aria-hidden
+              />
+              {area.label}
+            </li>
+          ))}
+        </ul>
+
+        <article className="flex flex-col gap-2.5 rounded-xl border border-outline-variant bg-surface-container-lowest p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-label-sm text-ai-accent">
+              <Sparkles className="h-4 w-4" aria-hidden />
+              AI Weekly Coaching Insight
+            </span>
+            <span className="rounded-full bg-social-container px-2 py-0.5 text-label-sm text-on-social-container">
+              Focus nudge: Social
+            </span>
+          </div>
+          <p className="text-body-md text-pretty text-on-surface-variant">
+            “Your Career and Health routines are steady at 82%. Try a 5-minute
+            voice note to a friend after dinner to rebuild Social momentum.”
+          </p>
+        </article>
+      </div>
+
+      <p className="text-body-sm text-on-secondary-container">
+        Private by default · Multi-tenant ready for teams &amp; universities
+      </p>
+    </section>
+  );
+}
+
+function TextButton({
+  prompt,
+  action,
+  onClick,
+}: {
+  prompt: string;
+  action: string;
+  onClick: () => void;
+}) {
+  return (
+    <p className="text-body-sm text-on-surface-variant">
+      {prompt}{' '}
+      <button
+        type="button"
+        onClick={onClick}
+        className="cursor-pointer font-semibold text-on-surface hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        {action}
+      </button>
+    </p>
+  );
+}
+
+function LoginContent() {
+  const searchParams = useSearchParams();
+  const inviteToken = searchParams.get('invite') ?? undefined;
+  const [view, setView] = useState<View>(inviteToken ? 'invite' : 'signup');
+  const [workspace, setWorkspace] = useState<Workspace>('individual');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  const heading = HEADINGS[view];
 
   return (
-    <div className="flex min-h-screen bg-white">
-      {/* Left Panel - Hero Section */}
-      <div className="relative hidden w-1/2 bg-gray-900 lg:flex lg:flex-col lg:justify-end">
-        {/* Background Image */}
-        <div className="relative flex-1">
-          <Image
-            src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80"
-            alt="Team collaboration"
-            fill
-            className="object-cover"
-            priority
-          />
-        </div>
+    <div className="grid min-h-screen grid-cols-1 lg:grid-cols-2">
+      <HeroPanel />
 
-        {/* Content Section with green top border */}
-        <div className="flex flex-col gap-6 border-t-[5px] border-primary-base bg-gray-900 px-12.5 pb-15 pt-10">
-          {/* Logo */}
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-6 w-6 items-center justify-center">
-              <span className="text-2xl text-primary-base">✦</span>
-            </div>
-            <span className="text-xl font-semibold text-white">
-              Bootcamp Starter
-            </span>
-          </div>
+      <main className="flex items-center justify-center bg-surface-container-lowest p-8 lg:min-h-screen lg:p-12">
+        <div className="flex w-full max-w-md flex-col gap-6">
+          {sentTo ? (
+            <CheckEmail email={sentTo} onBack={() => setSentTo(null)} />
+          ) : (
+            <>
+              <header className="flex flex-col gap-1">
+                <h2 className="font-headline text-headline-lg text-on-surface">
+                  {heading.title}
+                </h2>
+                <p className="text-body-md text-on-surface-variant">
+                  {heading.subtitle}
+                </p>
+              </header>
 
-          {/* Headline */}
-          <h1 className="text-5xl font-bold leading-[1.2] tracking-[-0.5px] text-white">
-            Build your next project on a solid foundation.
-          </h1>
-
-          {/* Subtext */}
-          <p className="text-lg leading-normal text-white">
-            A generic full-stack starter for your bootcamp project.
-          </p>
-        </div>
-      </div>
-
-      {/* Right Panel - Login Form */}
-      <div className="relative flex w-full flex-col justify-between lg:w-1/2">
-        {/* Form Section */}
-        <div className="flex flex-1 items-center justify-center px-6 py-12">
-          <div className="flex w-full max-w-120 flex-col items-center gap-8">
-            {/* Title */}
-            <h2 className="w-full text-center text-2xl font-bold leading-[1.3] text-gray-900">
-              Login first to your account
-            </h2>
-
-            {/* Form */}
-            <form
-              onSubmit={handleSubmit(onSubmit)}
-              className="w-78.75 space-y-6"
-            >
-              <div className="flex flex-col gap-2.5">
-                <Label
-                  htmlFor="email"
-                  className="flex gap-0.5 text-sm font-medium leading-[1.6] text-gray-900"
+              {view === 'signup' && (
+                <div
+                  role="radiogroup"
+                  aria-label="Workspace type"
+                  className="grid grid-cols-2 gap-1 rounded-lg border border-outline-variant bg-surface p-1"
                 >
-                  <span>Email Address</span>
-                  <span className="text-error">*</span>
-                </Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="Input your registered email"
-                  aria-invalid={!!errors.email}
-                  {...register('email')}
+                  {WORKSPACES.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={workspace === option.id}
+                      onClick={() => setWorkspace(option.id)}
+                      className={cn(
+                        'cursor-pointer rounded-lg px-3 py-2 text-label-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary',
+                        workspace === option.id
+                          ? 'border border-outline-variant bg-surface-container-lowest text-on-surface shadow-sm'
+                          : 'text-on-surface-variant hover:text-on-surface',
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {view === 'signin' && <SignInForm onSent={setSentTo} />}
+              {view === 'signup' && workspace === 'individual' && (
+                <PersonalSignupForm onSent={setSentTo} />
+              )}
+              {view === 'signup' && workspace === 'organization' && (
+                <OrganizationSignupForm onSent={setSentTo} />
+              )}
+              {view === 'invite' && (
+                <PersonalSignupForm
+                  withInvite
+                  inviteToken={inviteToken}
+                  onSent={setSentTo}
                 />
-                {errors.email && (
-                  <p className="text-sm text-error">{errors.email.message}</p>
+              )}
+
+              <DevAccounts />
+
+              <div className="flex flex-col items-center gap-2 border-t border-outline-variant pt-4">
+                {view === 'invite' ? (
+                  <TextButton
+                    prompt="Want a fresh workspace?"
+                    action="Create an account"
+                    onClick={() => setView('signup')}
+                  />
+                ) : (
+                  <TextButton
+                    prompt="Have an organisation invite link?"
+                    action="Join your team"
+                    onClick={() => setView('invite')}
+                  />
+                )}
+                {view === 'signin' ? (
+                  <TextButton
+                    prompt="New to Cadence?"
+                    action="Create Account"
+                    onClick={() => setView('signup')}
+                  />
+                ) : (
+                  <TextButton
+                    prompt="Already have an account?"
+                    action="Sign In"
+                    onClick={() => setView('signin')}
+                  />
                 )}
               </div>
-
-              <Button
-                type="submit"
-                className="h-14 w-full rounded-[10px] bg-gray-900 text-base font-bold leading-normal tracking-[0.3px] text-white hover:bg-gray-900/90 disabled:bg-gray-200 disabled:text-gray-500"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                    Sending...
-                  </>
-                ) : (
-                  'Send Magic Link'
-                )}
-              </Button>
-            </form>
-
-            {/* Info Text */}
-            <p className="text-center text-sm font-medium leading-[1.6] text-gray-500">
-              We&apos;ll send you a magic link to sign in instantly.
-              <br />
-              No password required.
-            </p>
-          </div>
+            </>
+          )}
         </div>
-
-        {/* Footer */}
-        <footer className="px-6 py-6">
-          <div className="flex flex-wrap items-center justify-center gap-2.5 text-sm font-medium leading-[1.6]">
-            <span className="text-gray-500">
-              © {new Date().getFullYear()} Bootcamp Starter. All rights
-              reserved.
-            </span>
-          </div>
-        </footer>
-      </div>
+      </main>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  // useSearchParams needs a Suspense boundary in the App Router
+  return (
+    <Suspense>
+      <LoginContent />
+    </Suspense>
   );
 }

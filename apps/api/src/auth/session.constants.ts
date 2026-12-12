@@ -1,6 +1,6 @@
 import type { CookieOptions } from 'express';
 
-export const SESSION_COOKIE_NAME = 'bootcamp_starter_session';
+export const SESSION_COOKIE_NAME = 'cadence_session';
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
 /**

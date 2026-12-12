@@ -16,7 +16,7 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "lint:fix": "eslint \"{src,test}/**/*.ts\" --fix",
     "check-types": "tsc --noEmit"
   },
@@ -32,6 +32,7 @@
     "cookie-parser": "^1.4.7",
     "ioredis": "^5.8.2",
     "mailpit-api": "^1.9.1",
+    "nodemailer": "^7.0.13",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^4.6.7"
@@ -46,6 +47,7 @@
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.4",
+    "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^6.0.3",
     "eslint": "^9.39.5",
     "globals": "^16.5.0",

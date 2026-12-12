@@ -6,6 +6,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { MailModule } from './mail/mail.module';
 import { OrganizationsModule } from './organizations/organizations.module';
+import { SharingConsentModule } from './sharing-consent/sharing-consent.module';
 import { DatabaseModule } from './database/database.module';
 import { validateEnv } from './config/env';
 
@@ -21,6 +22,7 @@ import { validateEnv } from './config/env';
     AuthModule,
     MailModule,
     OrganizationsModule,
+    SharingConsentModule,
   ],
   controllers: [AppController],
   providers: [AppService],

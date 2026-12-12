@@ -8,6 +8,16 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1),
   APP_URL: z.url(),
   MAILPIT_URL: z.url().optional(),
+  // Real email delivery (optional). When SMTP_HOST is unset, development
+  // emails go to Mailpit instead.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  SMTP_SECURE: z.enum(['true', 'false']).optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
+  // Development-only quick sign-in for seeded demo accounts (never in production)
+  DEV_LOGIN_ENABLED: z.enum(['true', 'false']).default('false'),
 });
 
 /**

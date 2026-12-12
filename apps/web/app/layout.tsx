@@ -1,18 +1,35 @@
 import type { Metadata } from 'next';
-import { Manrope } from 'next/font/google';
+import {
+  Instrument_Sans,
+  Plus_Jakarta_Sans,
+  Source_Code_Pro,
+} from 'next/font/google';
 import { Toaster } from '@/components/ui/sonner';
 import { SWRProvider } from '@/lib/swr-provider';
 import './globals.css';
 
-const manrope = Manrope({
+const instrumentSans = Instrument_Sans({
   subsets: ['latin'],
-  variable: '--font-manrope',
+  variable: '--font-instrument-sans',
   weight: ['400', '500', '600', '700'],
 });
 
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-plus-jakarta-sans',
+  weight: ['600', '700'],
+});
+
+const sourceCodePro = Source_Code_Pro({
+  subsets: ['latin'],
+  variable: '--font-source-code-pro',
+  weight: ['500'],
+});
+
 export const metadata: Metadata = {
-  title: 'Bootcamp Starter',
-  description: 'Full-stack bootcamp starter',
+  title: 'Cadence',
+  description:
+    'Balanced habit tracking and private AI coaching across Career, Health, Social, and Learning.',
 };
 
 export default function RootLayout({
@@ -22,7 +39,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${manrope.variable} font-sans antialiased`}>
+      <body
+        className={`${instrumentSans.variable} ${plusJakartaSans.variable} ${sourceCodePro.variable} font-sans antialiased`}
+      >
         <SWRProvider>
           {children}
           <Toaster richColors position="top-right" />

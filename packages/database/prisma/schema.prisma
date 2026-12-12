@@ -11,9 +11,12 @@ datasource db {
   schemas  = ["public", "private"]
 }
 
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
 enum UserRole {
   SUPER_ADMIN // Manages all organizations (can also accept org registrations)
   ORG_ADMIN // Manages a single organization (can also invite members to their org)
+  COACH // Sees anonymised org aggregates; can invite members
   MEMBER
 
   @@schema("public")
@@ -29,33 +32,124 @@ enum OrganizationStatus {
   @@schema("public")
 }
 
+enum OrganizationType {
+  PERSONAL // 1-member org auto-created on personal signup
+  ORGANIZATION // Company / program with admins, coaches and members
+
+  @@schema("public")
+}
+
+enum InviteTargetRole {
+  MEMBER
+  COACH
+
+  @@schema("public")
+}
+
+enum FrequencyType {
+  DAILY
+  WEEKDAYS
+  X_PER_WEEK
+  CUSTOM_DAYS
+
+  @@schema("public")
+}
+
+enum CheckInStatus {
+  COMPLETED
+  SKIPPED
+
+  @@schema("public")
+}
+
+enum SharingScope {
+  NONE
+  SUMMARY_ONLY
+  FULL_HABITS
+
+  @@schema("public")
+}
+
+enum RecommendationStatus {
+  PENDING
+  ACCEPTED
+  DISMISSED
+  SUPERSEDED
+
+  @@schema("public")
+}
+
+enum AdjustmentStatus {
+  PENDING
+  ACCEPTED
+  DISMISSED
+
+  @@schema("public")
+}
+
+enum AiJobType {
+  RECOMMENDATIONS
+  WEEKLY_INSIGHT
+  HABIT_ADJUSTMENT
+  PROGRAM_INSIGHT
+
+  @@schema("public")
+}
+
+enum AiJobStatus {
+  QUEUED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+
+  @@schema("public")
+}
+
+// ─── Identity & tenancy ─────────────────────────────────────────────────────
+
 model User {
-  id             String   @id @default(uuid())
-  email          String   @unique
-  isConfirmed    Boolean  @default(false)
-  name           String
-  role           UserRole @default(MEMBER)
-  organizationId String? // null for SUPER_ADMIN users
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                  String   @id @default(uuid())
+  email               String   @unique
+  isConfirmed         Boolean  @default(false)
+  name                String
+  role                UserRole @default(MEMBER)
+  organizationId      String? // null for SUPER_ADMIN users
+  timezone            String   @default("UTC") // IANA zone, used to resolve check-in dates
+  onboardingCompleted Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   sessions              Session[]
   magicLinks            MagicLink[]
   profile               UserProfile?
-  organization          Organization?  @relation("OrganizationMembers", fields: [organizationId], references: [id], onDelete: SetNull)
+  // NoAction: an organization cannot be deleted while it still has members
+  organization          Organization?  @relation("OrganizationMembers", fields: [organizationId], references: [id], onDelete: NoAction)
   createdOrganization   Organization?  @relation("OrganizationCreator")
   approvedOrganizations Organization[] @relation("OrganizationApprover")
 
+  lifeAreas        LifeArea[]
+  habits           Habit[]
+  checkIns         HabitCheckIn[]
+  sharingConsents  SharingConsent[]
+  recommendations  AiRecommendation[]
+  habitAdjustments AiHabitAdjustment[]
+  weeklyInsights   AiWeeklyInsight[]
+  aiJobs           AiJob[]
+
+  // Target of the tenant-safe composite foreign keys below: a row that names
+  // both a user and an organization must name the user's own organization
+  @@unique([id, organizationId])
   @@index([organizationId])
   @@schema("public")
 }
 
 model UserProfile {
-  id          String    @id @default(uuid())
-  userId      String    @unique
-  dateOfBirth DateTime? @db.Date
-  bio         String?   @db.Text
-  phoneNumber String?
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  organizationId String
+  dateOfBirth    DateTime? @db.Date
+  bio            String?   @db.Text
+  phoneNumber    String?
 
   // Address fields
   street1    String?
@@ -66,11 +160,23 @@ model UserProfile {
   country    String?
 
   profilePictureUrl String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Cadence coaching context
+  jobTitle    String?
+  goals       String[] @default([])
+  stressLevel Int? // 1..10
+  sleepHours  Decimal? @db.Decimal(4, 2) // 0..24
+  triggerHash String? // SHA256(normalized jobTitle + sorted goals + stressLevel)
 
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Needed by the one-to-one composite relation to User
+  @@unique([userId, organizationId])
+  @@index([organizationId])
   @@schema("public")
 }
 
@@ -103,20 +209,287 @@ model MagicLink {
 model Organization {
   id           String             @id @default(uuid())
   name         String
+  type         OrganizationType   @default(ORGANIZATION)
   status       OrganizationStatus @default(PENDING)
+  // The DB default only back-fills rows that existed before this column; the
+  // API sets a readable slug on create.
+  slug         String             @unique @default(dbgenerated("(gen_random_uuid())::text"))
   description  String?            @db.Text
   website      String?
+  settings     Json?
   createdById  String             @unique // User can only create one organization
   approvedById String?
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
   approvedAt   DateTime? // When super admin approved
 
-  createdBy  User   @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  // Deleting the creator deletes the organization, which only succeeds once no
+  // other member is left (User.organization is NoAction). A personal account
+  // therefore takes its personal space with it.
+  createdBy  User   @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: Cascade)
   approvedBy User?  @relation("OrganizationApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   users      User[] @relation("OrganizationMembers")
 
+  profiles         UserProfile[]
+  invites          OrganizationInvite[]
+  lifeAreas        LifeArea[]
+  habits           Habit[]
+  checkIns         HabitCheckIn[]
+  sharingConsents  SharingConsent[]
+  recommendations  AiRecommendation[]
+  habitAdjustments AiHabitAdjustment[]
+  weeklyInsights   AiWeeklyInsight[]
+  programInsights  AiProgramInsight[]
+  aiJobs           AiJob[]
+
   @@index([approvedById])
   @@index([status])
+  @@schema("public")
+}
+
+model OrganizationInvite {
+  id             String           @id @default(uuid())
+  organizationId String
+  tokenHash      String           @unique // SHA256 of the token in the emailed link; the raw token is never stored
+  targetRole     InviteTargetRole @default(MEMBER)
+  email          String? // optional: restrict the invite to one address
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@schema("public")
+}
+
+// ─── Habits ─────────────────────────────────────────────────────────────────
+
+model LifeArea {
+  id             String   @id @default(uuid())
+  organizationId String
+  userId         String? // null: shared by the whole organization; set: private to that member
+  key            String? // career | health | social | learning for the defaults; null for member-added areas
+  name           String
+  colorHex       String
+  sortOrder      Int
+  isDefault      Boolean  @default(false)
+  isArchived     Boolean  @default(false) // areas with habits are archived, never deleted
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User?              @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  habits          Habit[]
+  recommendations AiRecommendation[]
+  weakestIn       AiWeeklyInsight[]
+
+  // Also serves as the organizationId index (leading column)
+  @@unique([organizationId, key])
+  @@unique([id, organizationId])
+  // A member cannot add two areas with the same name; also the userId index
+  @@unique([userId, name])
+  @@schema("public")
+}
+
+model Habit {
+  id              String        @id @default(uuid())
+  organizationId  String
+  userId          String
+  lifeAreaId      String
+  title           String
+  notes           String?       @db.Text
+  frequencyType   FrequencyType @default(DAILY)
+  frequencyConfig Json? // e.g. { "timesPerWeek": 3 } or { "days": [1, 3, 5] }
+  isArchived      Boolean       @default(false)
+  parentHabitId   String? // lineage when an AI adjustment forks a habit
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  // Restrict: deleting a life area must never delete habits; archive it instead
+  lifeArea     LifeArea     @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  // Single-column on purpose: SetNull on a composite key would also null
+  // organizationId. The habits service checks the parent is the same user's habit.
+  parentHabit  Habit?       @relation("HabitLineage", fields: [parentHabitId], references: [id], onDelete: SetNull)
+  childHabits  Habit[]      @relation("HabitLineage")
+
+  checkIns                HabitCheckIn[]
+  adjustments             AiHabitAdjustment[]
+  acceptedRecommendations AiRecommendation[]
+
+  // Target of the composite foreign keys from check-ins and adjustments
+  @@unique([id, organizationId, userId])
+  // Leading organizationId also covers the organizationId index
+  @@index([organizationId, userId, isArchived])
+  @@index([userId])
+  @@index([lifeAreaId])
+  @@index([parentHabitId])
+  @@schema("public")
+}
+
+model HabitCheckIn {
+  id             String        @id @default(uuid())
+  organizationId String
+  habitId        String
+  userId         String
+  checkInDate    DateTime      @db.Date // the user's local date (User.timezone)
+  status         CheckInStatus @default(COMPLETED)
+  note           String?       @db.Text
+  recordedAt     DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  // The check-in's organization and user must match its habit's
+  habit        Habit        @relation(fields: [habitId, organizationId, userId], references: [id, organizationId, userId], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Also serves as the habitId index (leading column)
+  @@unique([habitId, checkInDate])
+  // Leading organizationId also covers the organizationId index
+  @@index([organizationId, userId, checkInDate(sort: Desc)])
+  @@index([userId])
+  @@schema("public")
+}
+
+// ─── Privacy ────────────────────────────────────────────────────────────────
+
+model SharingConsent {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String // one row per grant; revoking sets revokedAt, so history is kept
+  scope          SharingScope @default(NONE)
+  grantedAt      DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId, revokedAt])
+  @@schema("public")
+}
+
+// ─── AI coaching ────────────────────────────────────────────────────────────
+
+model AiRecommendation {
+  id                       String               @id @default(uuid())
+  organizationId           String
+  userId                   String
+  lifeAreaId               String
+  profileTriggerHash       String // UserProfile.triggerHash this was generated for
+  title                    String
+  rationale                String               @db.Text
+  suggestedFrequencyType   FrequencyType
+  suggestedFrequencyConfig Json?
+  status                   RecommendationStatus @default(PENDING)
+  acceptedHabitId          String?
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user          User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  lifeArea      LifeArea     @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  // Single-column on purpose (SetNull); the service checks the habit's tenant
+  acceptedHabit Habit?       @relation(fields: [acceptedHabitId], references: [id], onDelete: SetNull)
+
+  // Leading organizationId also covers the organizationId index
+  @@index([organizationId, userId, status])
+  @@index([userId])
+  @@index([lifeAreaId])
+  @@index([acceptedHabitId])
+  @@schema("public")
+}
+
+model AiHabitAdjustment {
+  id                       String           @id @default(uuid())
+  organizationId           String
+  userId                   String
+  habitId                  String
+  suggestedTitle           String
+  suggestedFrequencyType   FrequencyType
+  suggestedFrequencyConfig Json?
+  rationale                String           @db.Text
+  missCountWindow          Int // missed scheduled days in the evaluated window
+  status                   AdjustmentStatus @default(PENDING)
+  cooldownUntil            DateTime? // set on dismiss (14 days)
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit        Habit        @relation(fields: [habitId, organizationId, userId], references: [id, organizationId, userId], onDelete: Cascade)
+
+  // Leading organizationId also covers the organizationId index
+  @@index([organizationId, userId, status])
+  @@index([userId])
+  @@index([habitId])
+  @@schema("public")
+}
+
+model AiWeeklyInsight {
+  id                String   @id @default(uuid())
+  organizationId    String
+  userId            String
+  weekStartDate     DateTime @db.Date
+  weakestLifeAreaId String?
+  summaryParagraph  String   @db.Text
+  metricsSnapshot   Json
+  createdAt         DateTime @default(now())
+
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  // Single-column on purpose (SetNull); the service checks the area's tenant
+  weakestLifeArea LifeArea?    @relation(fields: [weakestLifeAreaId], references: [id], onDelete: SetNull)
+
+  // One insight per user per ISO week; also serves as the userId index
+  @@unique([userId, weekStartDate])
+  @@index([organizationId])
+  @@index([weakestLifeAreaId])
+  @@schema("public")
+}
+
+model AiProgramInsight {
+  id                String   @id @default(uuid())
+  organizationId    String
+  periodStart       DateTime @db.Date
+  periodEnd         DateTime @db.Date
+  activeMemberCount Int
+  summaryMarkdown   String   @db.Text
+  aggregateSnapshot Json
+  createdAt         DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Leading organizationId also covers the organizationId index
+  @@index([organizationId, periodStart(sort: Desc)])
+  @@schema("public")
+}
+
+model AiJob {
+  id             String      @id @default(uuid())
+  organizationId String
+  userId         String? // null for org-level jobs (PROGRAM_INSIGHT)
+  jobType        AiJobType
+  idempotencyKey String      @unique // also used as the BullMQ jobId
+  bullmqJobId    String?
+  payload        Json?
+  status         AiJobStatus @default(QUEUED)
+  attempts       Int         @default(0)
+  lastError      String?     @db.Text
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  processedAt    DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([status, createdAt])
   @@schema("public")
 }

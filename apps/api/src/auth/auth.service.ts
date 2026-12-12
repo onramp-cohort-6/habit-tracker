@@ -5,7 +5,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../database/prisma.service';
 import { SessionService } from './session.service';
 import { MAIL_QUEUE, MAIL_JOBS } from '../mail/mail.constants';
-import { toUserResponse } from './to-user-response';
+import { toUserResponse, userOrganizationSelect } from './to-user-response';
 import type { UserResponse } from '@repo/contracts';
 
 const MAGIC_LINK_EXPIRY_MINUTES = 15;
@@ -87,7 +87,9 @@ export class AuthService {
     // Find the magic link
     const magicLink = await this.prisma.magicLink.findUnique({
       where: { token },
-      include: { user: true },
+      include: {
+        user: { include: { organization: { select: userOrganizationSelect } } },
+      },
     });
 
     if (!magicLink) {
@@ -121,6 +123,7 @@ export class AuthService {
       : await this.prisma.user.update({
           where: { id: magicLink.user.id },
           data: { isConfirmed: true },
+          include: { organization: { select: userOrganizationSelect } },
         });
 
     // Create session
@@ -132,6 +135,17 @@ export class AuthService {
       sessionId,
       user: toUserResponse(user),
     };
+  }
+
+  /**
+   * The signed-in user with their organization, for GET /auth/me
+   */
+  async getCurrentUser(userId: string): Promise<UserResponse> {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      include: { organization: { select: userOrganizationSelect } },
+    });
+    return toUserResponse(user);
   }
 
   /**

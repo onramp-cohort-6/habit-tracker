@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError } from '@/lib/api';
+import { CadenceLogo } from '@/components/brand/cadence-logo';
 
 type VerifyStatus = 'loading' | 'success' | 'error';
 
@@ -55,15 +56,24 @@ function VerifyContent() {
   }, [searchParams, verifyMagicLink, router]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="text-center">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-gradient-to-br from-surface via-ai-surface to-ai-surface-end px-6">
+      <div className="flex items-center gap-2.5">
+        <CadenceLogo size={28} />
+        <span className="font-headline text-headline-lg text-on-surface">
+          Cadence
+        </span>
+      </div>
+      <div
+        role="status"
+        className="w-full max-w-md rounded-xl border border-outline-variant bg-surface-container-lowest p-8 text-center shadow-sm"
+      >
         {status === 'loading' && (
           <>
             <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary-base" />
-            <h1 className="mt-4 text-xl font-semibold text-foreground">
+            <h1 className="mt-4 font-headline text-headline-md text-on-surface">
               Verifying your magic link...
             </h1>
-            <p className="mt-2 text-muted-foreground">
+            <p className="mt-2 text-body-md text-on-surface-variant">
               Please wait while we log you in.
             </p>
           </>
@@ -72,10 +82,10 @@ function VerifyContent() {
         {status === 'success' && (
           <>
             <CheckCircle2 className="mx-auto h-12 w-12 text-primary-base" />
-            <h1 className="mt-4 text-xl font-semibold text-foreground">
+            <h1 className="mt-4 font-headline text-headline-md text-on-surface">
               Successfully verified!
             </h1>
-            <p className="mt-2 text-muted-foreground">
+            <p className="mt-2 text-body-md text-on-surface-variant">
               Redirecting to dashboard...
             </p>
           </>
@@ -84,13 +94,15 @@ function VerifyContent() {
         {status === 'error' && (
           <>
             <XCircle className="mx-auto h-12 w-12 text-destructive" />
-            <h1 className="mt-4 text-xl font-semibold text-foreground">
+            <h1 className="mt-4 font-headline text-headline-md text-on-surface">
               Verification failed
             </h1>
-            <p className="mt-2 text-muted-foreground">{errorMessage}</p>
+            <p className="mt-2 text-body-md text-on-surface-variant">
+              {errorMessage}
+            </p>
             <a
               href="/login"
-              className="mt-4 inline-block text-primary-base hover:underline"
+              className="mt-4 inline-block text-label-lg text-on-surface hover:underline"
             >
               Back to login
             </a>
