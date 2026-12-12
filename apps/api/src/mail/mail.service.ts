@@ -11,9 +11,12 @@ type SendEmailParams = {
 };
 
 /**
- * Sends email through real SMTP when SMTP_HOST is set (e.g. a Gmail app
- * password or Resend), otherwise through the local Mailpit inbox in
- * development. Mailpit is never used in production.
+ * Sends email through real SMTP (e.g. Gmail with an app password) when
+ * SMTP_HOST, SMTP_USER and SMTP_PASS are all set. Outside production, the
+ * local Mailpit inbox is the fallback: it is used when SMTP is not fully
+ * configured, and also when an SMTP send fails (bad credentials, no network),
+ * so a broken SMTP setup never silently swallows a magic link in development.
+ * Mailpit is never used in production.
  */
 @Injectable()
 export class MailService {
@@ -23,37 +26,47 @@ export class MailService {
   private readonly isProduction = process.env.NODE_ENV === 'production';
 
   constructor() {
-    if (process.env.SMTP_HOST) {
+    const { SMTP_HOST, SMTP_USER, SMTP_PASS, MAILPIT_URL } = process.env;
+
+    if (SMTP_HOST && SMTP_USER && SMTP_PASS) {
       const port = Number(process.env.SMTP_PORT ?? 587);
       this.smtp = createTransport({
-        host: process.env.SMTP_HOST,
+        host: SMTP_HOST,
         port,
         // Port 465 uses TLS from the start; 587 and 25 upgrade with STARTTLS
         secure: process.env.SMTP_SECURE
           ? process.env.SMTP_SECURE === 'true'
           : port === 465,
-        auth: process.env.SMTP_USER
-          ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-          : undefined,
+        auth: { user: SMTP_USER, pass: SMTP_PASS },
       });
-      this.logger.log(`SMTP transport configured for ${process.env.SMTP_HOST}`);
-    } else if (!this.isProduction && process.env.MAILPIT_URL) {
-      this.mailpit = new MailpitClient(process.env.MAILPIT_URL);
-      this.logger.log(
-        `No SMTP_HOST set: emails go to Mailpit at ${process.env.MAILPIT_URL}`,
-      );
-    } else if (this.isProduction) {
-      this.logger.warn('No email transport configured: set SMTP_HOST.');
-    } else {
+      this.logger.log(`SMTP transport configured for ${SMTP_HOST}`);
+    } else if (SMTP_HOST) {
       this.logger.warn(
-        'Neither SMTP_HOST nor MAILPIT_URL is set. Email functionality disabled.',
+        'SMTP_HOST is set but SMTP_USER or SMTP_PASS is missing: SMTP is disabled.',
+      );
+    }
+
+    if (!this.isProduction && MAILPIT_URL) {
+      this.mailpit = new MailpitClient(MAILPIT_URL);
+      this.logger.log(
+        this.smtp
+          ? `Mailpit at ${MAILPIT_URL} is the fallback if SMTP fails`
+          : `Emails go to Mailpit at ${MAILPIT_URL}`,
+      );
+    }
+
+    if (!this.smtp && !this.mailpit) {
+      this.logger.warn(
+        this.isProduction
+          ? 'No email transport configured: set SMTP_HOST, SMTP_USER and SMTP_PASS.'
+          : 'Neither SMTP nor MAILPIT_URL is configured. Email functionality disabled.',
       );
     }
   }
 
   async sendEmail(params: SendEmailParams): Promise<boolean> {
-    try {
-      if (this.smtp) {
+    if (this.smtp) {
+      try {
         await this.smtp.sendMail({
           to: params.to,
           // Most SMTP providers only accept their verified sender address
@@ -62,7 +75,17 @@ export class MailService {
           text: params.text,
           html: params.html,
         });
-      } else if (this.mailpit) {
+        this.logger.log(`Email sent via SMTP: ${params.subject}`);
+        return true;
+      } catch (error) {
+        this.logger.error(`SMTP failed to send "${params.subject}"`, error);
+        if (!this.mailpit) return false;
+        this.logger.warn('Falling back to Mailpit');
+      }
+    }
+
+    if (this.mailpit) {
+      try {
         await this.mailpit.sendMessage({
           To: [{ Email: params.to }],
           From: { Email: params.from || 'no-reply@cadence.local' },
@@ -70,18 +93,17 @@ export class MailService {
           Text: params.text || '',
           HTML: params.html || '',
         });
-      } else {
-        this.logger.error(
-          `No email transport configured, cannot send "${params.subject}"`,
-        );
+        this.logger.log(`Email sent via Mailpit: ${params.subject}`);
+        return true;
+      } catch (error) {
+        this.logger.error(`Mailpit failed to send "${params.subject}"`, error);
         return false;
       }
-
-      this.logger.log(`Email sent: ${params.subject}`);
-      return true;
-    } catch (error) {
-      this.logger.error(`Failed to send "${params.subject}"`, error);
-      return false;
     }
+
+    this.logger.error(
+      `No email transport configured, cannot send "${params.subject}"`,
+    );
+    return false;
   }
 }

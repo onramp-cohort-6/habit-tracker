@@ -20,6 +20,8 @@ describe('MailService', () => {
     jest.resetAllMocks();
     process.env = { ...originalEnv, NODE_ENV: 'development' };
     delete process.env.SMTP_HOST;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
     delete process.env.SMTP_FROM;
     process.env.MAILPIT_URL = 'http://localhost:8025';
     jest.mocked(createTransport).mockReturnValue({ sendMail } as never);
@@ -60,11 +62,32 @@ describe('MailService', () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it('reports failure when SMTP rejects the message', async () => {
-    process.env.SMTP_HOST = 'smtp.example.com';
-    sendMail.mockRejectedValue(new Error('auth failed'));
+  it('falls back to Mailpit when SMTP rejects the message in development', async () => {
+    useSmtp();
+    sendMail.mockRejectedValue(new Error('535 bad credentials'));
+
+    await expect(new MailService().sendEmail(email)).resolves.toBe(true);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses Mailpit when SMTP_HOST is set without credentials', async () => {
+    process.env.SMTP_HOST = 'smtp.gmail.com';
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+
+    await expect(new MailService().sendEmail(email)).resolves.toBe(true);
+    expect(createTransport).not.toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports failure when SMTP rejects the message in production', async () => {
+    process.env.NODE_ENV = 'production';
+    useSmtp();
+    sendMail.mockRejectedValue(new Error('535 bad credentials'));
 
     await expect(new MailService().sendEmail(email)).resolves.toBe(false);
+    expect(MailpitClient).not.toHaveBeenCalled();
   });
 
   it('never uses Mailpit in production', async () => {
@@ -73,4 +96,10 @@ describe('MailService', () => {
     await expect(new MailService().sendEmail(email)).resolves.toBe(false);
     expect(MailpitClient).not.toHaveBeenCalled();
   });
+
+  function useSmtp() {
+    process.env.SMTP_HOST = 'smtp.example.com';
+    process.env.SMTP_USER = 'user';
+    process.env.SMTP_PASS = 'secret';
+  }
 });
