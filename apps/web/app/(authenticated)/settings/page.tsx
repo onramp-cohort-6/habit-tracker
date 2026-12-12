@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Settings } from 'lucide-react';
+import { CoachVisibilityCard } from '@/components/profile/coach-visibility-card';
 
 export default function SettingsPage() {
   return (
@@ -10,6 +11,9 @@ export default function SettingsPage() {
           Manage your account and organization settings
         </p>
       </div>
+
+      {/* Renders only for members of an organisation. Moves to the Profile page with Y5. */}
+      <CoachVisibilityCard className="max-w-2xl" />
 
       <Card className="border-gray-200 bg-white shadow-sm">
         <CardHeader>
