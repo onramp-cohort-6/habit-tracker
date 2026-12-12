@@ -27,17 +27,21 @@ export function SignInForm({ onSent }: { onSent: (email: string) => void }) {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+    <form
+      onSubmit={handleSubmit(onSubmit)}
+      className="flex flex-col gap-4"
+      noValidate
+    >
       <FormField
         id="signin-email"
-        label="Email Address"
+        label="Email"
         type="email"
         autoComplete="email"
-        placeholder="Work or personal email"
+        placeholder="maya@company.com"
         error={errors.email?.message}
         {...register('email')}
       />
-      <SubmitButton isSubmitting={isSubmitting} />
+      <SubmitButton isSubmitting={isSubmitting} label="Sign In" />
     </form>
   );
 }

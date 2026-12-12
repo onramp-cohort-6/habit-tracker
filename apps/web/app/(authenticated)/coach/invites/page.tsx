@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { Check, Copy, Loader2, UserPlus } from 'lucide-react';
+import { Check, Copy, Loader2, Plus } from 'lucide-react';
 import {
   organizationInviteCreateRequestSchema,
   type OrganizationInviteCreateRequest,
@@ -13,7 +13,14 @@ import {
 import { useUser } from '@/hooks/use-auth';
 import { useOrganizationInvites } from '@/hooks/use-organization-invites';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -24,21 +31,26 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { FIELD_INPUT_CLASS } from '@/components/forms/field-styles';
 
-const STATUS_STYLES: Record<OrganizationInviteStatus, string> = {
-  PENDING: 'bg-primary-100 text-primary-base',
-  ACCEPTED: 'bg-gray-200 text-gray-700',
-  EXPIRED: 'bg-error-light text-error',
+const STATUS_BADGES: Record<
+  OrganizationInviteStatus,
+  { label: string; className: string }
+> = {
+  PENDING: {
+    label: 'Pending',
+    className: 'bg-surface-container-low text-on-secondary-container',
+  },
+  ACCEPTED: {
+    label: 'Joined',
+    className: 'bg-health-container text-on-health-container',
+  },
+  EXPIRED: {
+    label: 'Expired',
+    className: 'bg-error-container text-on-error-container',
+  },
 };
 
 const formatDate = (value: string | Date) =>
@@ -47,6 +59,11 @@ const formatDate = (value: string | Date) =>
     day: 'numeric',
     year: 'numeric',
   });
+
+const OUTLINE_BUTTON_CLASS =
+  'h-auto rounded-lg border-outline-variant px-4 py-2 text-label-lg text-on-surface hover:bg-surface-container-low';
+const PRIMARY_BUTTON_CLASS =
+  'h-auto rounded-lg bg-primary px-4 py-2 text-label-lg text-on-primary hover:bg-primary/90';
 
 function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
@@ -62,8 +79,8 @@ function CopyLink({ url }: { url: string }) {
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-[10px] border border-primary-200 bg-primary-100 p-4">
-      <p className="text-sm font-semibold text-gray-900">
+    <div className="flex flex-col gap-2 rounded-lg border border-outline-variant bg-surface p-4">
+      <p className="text-label-lg text-on-surface">
         Invite link ready. Copy it now: for security it is only shown once.
       </p>
       <div className="flex gap-2">
@@ -71,9 +88,14 @@ function CopyLink({ url }: { url: string }) {
           readOnly
           value={url}
           aria-label="Invite link"
-          className="bg-white"
+          className={cn(FIELD_INPUT_CLASS, 'font-mono text-mono-md')}
         />
-        <Button type="button" variant="outline" onClick={copy}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={copy}
+          className={OUTLINE_BUTTON_CLASS}
+        >
           {copied ? (
             <Check className="h-4 w-4" aria-hidden />
           ) : (
@@ -86,9 +108,17 @@ function CopyLink({ url }: { url: string }) {
   );
 }
 
-function CreateInviteForm({ canInviteCoaches }: { canInviteCoaches: boolean }) {
+function CreateInviteDialog({
+  open,
+  onOpenChange,
+  canInviteCoaches,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  canInviteCoaches: boolean;
+}) {
   const { createInvite } = useOrganizationInvites();
-  const [lastInviteUrl, setLastInviteUrl] = useState<string | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const {
     register,
     control,
@@ -101,14 +131,21 @@ function CreateInviteForm({ canInviteCoaches }: { canInviteCoaches: boolean }) {
     defaultValues: { email: '', targetRole: 'MEMBER' },
   });
 
+  const close = (next: boolean) => {
+    if (!next) {
+      setInviteUrl(null);
+      reset({ email: '', targetRole: 'MEMBER' });
+    }
+    onOpenChange(next);
+  };
+
   const onSubmit = async (data: OrganizationInviteCreateRequest) => {
     try {
-      const { inviteUrl } = await createInvite(data);
-      setLastInviteUrl(inviteUrl);
+      const created = await createInvite(data);
+      setInviteUrl(created.inviteUrl);
       toast.success(
         data.email ? `Invite emailed to ${data.email}` : 'Invite link created',
       );
-      reset({ email: '', targetRole: data.targetRole });
     } catch (error) {
       toast.error(
         error instanceof ApiError
@@ -119,83 +156,148 @@ function CreateInviteForm({ canInviteCoaches }: { canInviteCoaches: boolean }) {
   };
 
   return (
-    <Card className="border-gray-300 bg-white shadow-sm">
-      <CardHeader>
-        <CardTitle className="text-lg font-semibold text-gray-900">
-          Invite someone
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <form
-          onSubmit={handleSubmit(onSubmit)}
-          noValidate
-          className="grid gap-4 sm:grid-cols-[1fr_180px_auto] sm:items-end"
-        >
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="invite-email">
-              Email{' '}
-              <span className="font-normal text-gray-600">(optional)</span>
-            </Label>
-            <Input
-              id="invite-email"
-              type="email"
-              placeholder="Leave empty to just get a link"
-              aria-invalid={!!errors.email}
-              aria-describedby={errors.email ? 'invite-email-error' : undefined}
-              {...register('email', {
-                setValueAs: (value: string) => value.trim() || undefined,
-              })}
-            />
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="gap-0 overflow-hidden rounded-xl border-outline-variant p-0 sm:max-w-md">
+        <DialogHeader className="border-b border-outline-variant px-6 py-4">
+          <DialogTitle className="font-headline text-headline-md text-on-surface">
+            Invite Member
+          </DialogTitle>
+          <DialogDescription className="text-body-sm text-on-surface-variant">
+            Links expire after 7 days and work once. Members keep their habits
+            private by default.
+          </DialogDescription>
+        </DialogHeader>
+
+        {inviteUrl ? (
+          <div className="flex flex-col gap-4 p-6">
+            <CopyLink url={inviteUrl} />
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setInviteUrl(null);
+                  reset({ email: '', targetRole: 'MEMBER' });
+                }}
+                className={OUTLINE_BUTTON_CLASS}
+              >
+                Invite another
+              </Button>
+              <Button
+                type="button"
+                onClick={() => close(false)}
+                className={PRIMARY_BUTTON_CLASS}
+              >
+                Done
+              </Button>
+            </DialogFooter>
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="invite-role">Role</Label>
-            <Controller
-              control={control}
-              name="targetRole"
-              render={({ field }) => (
-                <Select
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  disabled={!canInviteCoaches}
+        ) : (
+          <form
+            onSubmit={handleSubmit(onSubmit)}
+            noValidate
+            className="flex flex-col gap-4 p-6"
+          >
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="invite-email" className="gap-1 text-label-lg">
+                Work Email
+                <span className="font-normal text-on-surface-variant">
+                  (optional)
+                </span>
+              </Label>
+              <Input
+                id="invite-email"
+                type="email"
+                placeholder="colleague@acmecorp.com"
+                className={FIELD_INPUT_CLASS}
+                aria-invalid={!!errors.email}
+                aria-describedby={
+                  errors.email ? 'invite-email-error' : 'invite-email-hint'
+                }
+                {...register('email', {
+                  setValueAs: (value: string) => value.trim() || undefined,
+                })}
+              />
+              {errors.email ? (
+                <p id="invite-email-error" className="text-body-sm text-error">
+                  {errors.email.message}
+                </p>
+              ) : (
+                <p
+                  id="invite-email-hint"
+                  className="text-body-sm text-on-surface-variant"
                 >
-                  <SelectTrigger id="invite-role" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="MEMBER">Member</SelectItem>
-                    <SelectItem value="COACH">Coach</SelectItem>
-                  </SelectContent>
-                </Select>
+                  Leave it empty to just get a link you can share.
+                </p>
               )}
-            />
-          </div>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <UserPlus className="h-4 w-4" aria-hidden />
-            )}
-            Create invite
-          </Button>
-        </form>
-        {errors.email && (
-          <p id="invite-email-error" className="text-sm text-error">
-            {errors.email.message}
-          </p>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="invite-role" className="text-label-lg">
+                Workspace Role
+              </Label>
+              <Controller
+                control={control}
+                name="targetRole"
+                render={({ field }) => (
+                  <Select
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    disabled={!canInviteCoaches}
+                  >
+                    <SelectTrigger
+                      id="invite-role"
+                      className={cn(FIELD_INPUT_CLASS, 'w-full')}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="MEMBER">
+                        Member (Private by default)
+                      </SelectItem>
+                      <SelectItem value="COACH">
+                        Coach / Program Admin
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              {!canInviteCoaches && (
+                <p className="text-body-sm text-on-surface-variant">
+                  Coaches can invite members. Ask your organisation admin to
+                  invite another coach.
+                </p>
+              )}
+            </div>
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => close(false)}
+                className={OUTLINE_BUTTON_CLASS}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className={PRIMARY_BUTTON_CLASS}
+              >
+                {isSubmitting && (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                )}
+                {isSubmitting ? 'Sending...' : 'Generate Invite'}
+              </Button>
+            </DialogFooter>
+          </form>
         )}
-        {!canInviteCoaches && (
-          <p className="text-sm text-gray-600">
-            Coaches can invite members. Ask your organisation admin to invite
-            another coach.
-          </p>
-        )}
-        {lastInviteUrl && <CopyLink url={lastInviteUrl} />}
-      </CardContent>
-    </Card>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function InviteList() {
+function InviteTable() {
   const { invites, isLoading, error } = useOrganizationInvites();
 
   if (isLoading) {
@@ -203,89 +305,112 @@ function InviteList() {
   }
   if (error) {
     return (
-      <p className="text-sm text-error">
+      <p className="rounded-xl bg-error-container px-4 py-3 text-body-sm text-on-error-container">
         Could not load invites. Refresh the page to try again.
-      </p>
-    );
-  }
-  if (!invites?.length) {
-    return (
-      <p className="py-8 text-center text-sm text-gray-600">
-        No invites yet. Invites you create will appear here.
       </p>
     );
   }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Email</TableHead>
-          <TableHead>Role</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Created</TableHead>
-          <TableHead>Expires</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {invites.map((invite) => (
-          <TableRow key={invite.id}>
-            <TableCell className="font-medium text-gray-900">
-              {invite.email ?? <span className="text-gray-600">Link only</span>}
-            </TableCell>
-            <TableCell className="capitalize">
-              {invite.targetRole.toLowerCase()}
-            </TableCell>
-            <TableCell>
-              <span
-                className={cn(
-                  'rounded-full px-2.5 py-1 text-xs font-semibold capitalize',
-                  STATUS_STYLES[invite.status],
-                )}
+    <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface-container-lowest">
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr className="border-b border-outline-variant bg-surface">
+            {['Email', 'Role', 'Status', 'Created', 'Expires'].map((column) => (
+              <th
+                key={column}
+                scope="col"
+                className="px-5 py-3 text-label-sm text-on-surface-variant"
               >
-                {invite.status.toLowerCase()}
-              </span>
-            </TableCell>
-            <TableCell className="tabular-nums">
-              {formatDate(invite.createdAt)}
-            </TableCell>
-            <TableCell className="tabular-nums">
-              {invite.status === 'ACCEPTED' && invite.acceptedAt
-                ? `Accepted ${formatDate(invite.acceptedAt)}`
-                : formatDate(invite.expiresAt)}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-outline-variant">
+          {!invites?.length ? (
+            <tr>
+              <td
+                colSpan={5}
+                className="px-5 py-10 text-center text-body-md text-on-surface-variant"
+              >
+                No invites yet. Invites you create will appear here.
+              </td>
+            </tr>
+          ) : (
+            invites.map((invite) => {
+              const badge = STATUS_BADGES[invite.status];
+              return (
+                <tr key={invite.id}>
+                  <td className="px-5 py-3.5 text-body-md text-on-surface">
+                    {invite.email ?? (
+                      <span className="text-on-surface-variant">Link only</span>
+                    )}
+                  </td>
+                  <td className="px-5 py-3.5 text-body-sm capitalize text-on-surface-variant">
+                    {invite.targetRole.toLowerCase()}
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <span
+                      className={cn(
+                        'rounded-full px-2.5 py-0.5 text-label-sm',
+                        badge.className,
+                      )}
+                    >
+                      {badge.label}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5 font-mono text-mono-md tabular-nums text-on-surface">
+                    {formatDate(invite.createdAt)}
+                  </td>
+                  <td className="px-5 py-3.5 font-mono text-mono-md tabular-nums text-on-surface">
+                    {invite.status === 'ACCEPTED' && invite.acceptedAt
+                      ? `Joined ${formatDate(invite.acceptedAt)}`
+                      : formatDate(invite.expiresAt)}
+                  </td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 export default function TeamInvitesPage() {
   const { user } = useUser();
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Team Invites</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Invite people to {user?.organization?.name ?? 'your organisation'}.
-          Links expire after 7 days and work once.
-        </p>
+    <section className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-headline text-headline-md text-on-surface">
+            Organisation Invite Links
+          </h2>
+          <p className="text-body-sm text-on-surface-variant">
+            Share a single-use invite link. Members retain private habits by
+            default.
+          </p>
+        </div>
+        <Button
+          type="button"
+          onClick={() => setDialogOpen(true)}
+          className={PRIMARY_BUTTON_CLASS}
+        >
+          <Plus className="h-4 w-4" aria-hidden />
+          Create Invite
+        </Button>
       </div>
 
-      <CreateInviteForm canInviteCoaches={user?.role === 'ORG_ADMIN'} />
+      <InviteTable />
 
-      <Card className="border-gray-300 bg-white shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-lg font-semibold text-gray-900">
-            Invites
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <InviteList />
-        </CardContent>
-      </Card>
-    </div>
+      <CreateInviteDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        canInviteCoaches={user?.role === 'ORG_ADMIN'}
+      />
+    </section>
   );
 }

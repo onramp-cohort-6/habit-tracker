@@ -34,31 +34,35 @@ export function OrganizationSignupForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+    <form
+      onSubmit={handleSubmit(onSubmit)}
+      className="flex flex-col gap-4"
+      noValidate
+    >
       <FormField
         id="org-name"
         label="Full Name"
         autoComplete="name"
-        placeholder="Your name"
+        placeholder="Maya Lin"
         error={errors.name?.message}
         {...register('name')}
-      />
-      <FormField
-        id="org-email"
-        label="Work Email"
-        type="email"
-        autoComplete="email"
-        placeholder="you@company.com"
-        error={errors.email?.message}
-        {...register('email')}
       />
       <FormField
         id="org-organization-name"
         label="Organisation Name"
         autoComplete="organization"
-        placeholder="Acme Health"
+        placeholder="Acme Corp Wellbeing Program"
         error={errors.organizationName?.message}
         {...register('organizationName')}
+      />
+      <FormField
+        id="org-email"
+        label="Email"
+        type="email"
+        autoComplete="email"
+        placeholder="maya@company.com"
+        error={errors.email?.message}
+        {...register('email')}
       />
       <FormField
         id="org-website"
@@ -69,11 +73,11 @@ export function OrganizationSignupForm({
         error={errors.website?.message}
         {...register('website')}
       />
-      <p className="text-sm leading-[1.6] text-gray-600">
+      <p className="text-body-sm text-on-surface-variant">
         New organisations are reviewed by a Cadence administrator. You can sign
         in straight away, and your workspace unlocks once it is approved.
       </p>
-      <SubmitButton isSubmitting={isSubmitting} />
+      <SubmitButton isSubmitting={isSubmitting} label="Create Account" />
     </form>
   );
 }

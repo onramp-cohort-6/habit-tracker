@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { FlaskConical, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type { DevAccountResponse } from '@repo/contracts';
 import { useDevLogin } from '@/hooks/use-dev-login';
 import { ApiError } from '@/lib/api';
@@ -15,16 +15,22 @@ const ROLE_LABELS: Record<DevAccountResponse['role'], string> = {
   MEMBER: 'Member',
 };
 
-const describeOrganization = ({ organization }: DevAccountResponse) => {
-  if (!organization) return 'Platform';
-  const kind =
-    organization.type === 'PERSONAL' ? 'Personal' : organization.name;
-  return `${kind} · ${organization.status.toLowerCase()}`;
+const describeAccount = ({ role, organization }: DevAccountResponse) => {
+  const where = !organization
+    ? 'Platform'
+    : organization.type === 'PERSONAL'
+      ? 'Personal'
+      : organization.name;
+  const status =
+    organization && organization.status !== 'ACTIVE'
+      ? ` · ${organization.status.toLowerCase()}`
+      : '';
+  return `${ROLE_LABELS[role]} · ${where}${status}`;
 };
 
 /**
- * One-click sign-in for the seeded demo accounts. Renders nothing unless the
- * API has DEV_LOGIN_ENABLED=true (development only).
+ * "Quick preview workspaces" from the design: one-click sign-in for the seeded
+ * demo accounts. Renders nothing unless the API has DEV_LOGIN_ENABLED=true.
  */
 export function DevAccounts() {
   const router = useRouter();
@@ -49,41 +55,37 @@ export function DevAccounts() {
   return (
     <section
       aria-labelledby="dev-accounts-title"
-      className="w-full rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4"
+      className="flex flex-col gap-2 border-t border-outline-variant pt-4"
     >
       <h3
         id="dev-accounts-title"
-        className="flex items-center gap-2 text-sm font-semibold text-gray-900"
+        className="text-center font-body text-label-sm text-on-surface-variant"
       >
-        <FlaskConical className="h-4 w-4 text-primary-base" aria-hidden />
-        Demo accounts
-        <span className="font-normal text-gray-500">
-          · development only, no email needed
-        </span>
+        Quick preview workspaces · development only
       </h3>
-      <ul className="mt-3 flex max-h-64 flex-col gap-1 overflow-y-auto">
+      <ul className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto">
         {accounts.map((account) => (
           <li key={account.email}>
             <button
               type="button"
               onClick={() => signIn(account.email)}
               disabled={pendingEmail !== null}
-              className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-primary-base disabled:opacity-60"
+              title={account.email}
+              className="flex h-full w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-gray-900">
-                  {account.email}
+                <span className="block truncate text-label-sm text-on-surface">
+                  {account.name}
                 </span>
-                <span className="block truncate text-xs text-gray-500">
-                  {ROLE_LABELS[account.role]} · {describeOrganization(account)}
+                <span className="block truncate text-[11px] leading-4 text-on-surface-variant">
+                  {describeAccount(account)}
                 </span>
               </span>
-              {pendingEmail === account.email ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-gray-500" />
-              ) : (
-                <span className="shrink-0 text-xs font-semibold text-primary-base">
-                  Sign in
-                </span>
+              {pendingEmail === account.email && (
+                <Loader2
+                  className="h-3.5 w-3.5 shrink-0 animate-spin text-on-surface-variant"
+                  aria-hidden
+                />
               )}
             </button>
           </li>

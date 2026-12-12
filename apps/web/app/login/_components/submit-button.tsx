@@ -3,23 +3,34 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 
-/** The "Send Magic Link" button shared by the auth forms. */
-export function SubmitButton({ isSubmitting }: { isSubmitting: boolean }) {
+/** The primary submit button of the auth forms. Every one sends a magic link. */
+export function SubmitButton({
+  isSubmitting,
+  label,
+}: {
+  isSubmitting: boolean;
+  label: string;
+}) {
   return (
-    <Button
-      type="submit"
-      className="h-14 w-full rounded-[10px] bg-gray-900 text-base font-bold leading-normal tracking-[0.3px] text-white hover:bg-gray-900/90 disabled:bg-gray-200 disabled:text-gray-500"
-      disabled={isSubmitting}
-    >
-      {isSubmitting ? (
-        <>
-          <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-          Sending...
-        </>
-      ) : (
-        'Send Magic Link'
-      )}
-    </Button>
+    <div className="mt-2 flex flex-col gap-2">
+      <Button
+        type="submit"
+        className="h-auto w-full rounded-lg bg-primary px-4 py-2.5 text-label-lg text-on-primary hover:bg-primary/90"
+        disabled={isSubmitting}
+      >
+        {isSubmitting ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Please wait...
+          </>
+        ) : (
+          label
+        )}
+      </Button>
+      <p className="text-center text-body-sm text-on-surface-variant">
+        We&apos;ll email you a magic link. No password needed.
+      </p>
+    </div>
   );
 }
 

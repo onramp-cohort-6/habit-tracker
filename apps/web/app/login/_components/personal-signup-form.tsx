@@ -1,17 +1,16 @@
 'use client';
 
-import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Users } from 'lucide-react';
 import { registerRequestSchema, type RegisterRequest } from '@repo/contracts';
 import { useAuth } from '@/hooks/use-auth';
-import { Button } from '@/components/ui/button';
 import { FormField } from './form-field';
 import { SubmitButton, toastAuthError } from './submit-button';
 
 type PersonalSignupFormProps = {
-  /** Token from /login?invite=<token>; joins that organization instead. */
+  /** Shows the invite field: the account joins that organization instead. */
+  withInvite?: boolean;
+  /** Token from /login?invite=<token>, pre-filled into the invite field. */
   inviteToken?: string;
   onSent: (email: string) => void;
 };
@@ -28,21 +27,28 @@ function toInviteToken(value: unknown): string | undefined {
 }
 
 export function PersonalSignupForm({
+  withInvite = false,
   inviteToken,
   onSent,
 }: PersonalSignupFormProps) {
   const { register: registerAccount } = useAuth();
-  const [showInviteField, setShowInviteField] = useState(false);
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<RegisterRequest>({
     resolver: zodResolver(registerRequestSchema),
-    defaultValues: { inviteToken },
+    defaultValues: { inviteToken: withInvite ? inviteToken : undefined },
   });
 
   const onSubmit = async (data: RegisterRequest) => {
+    if (withInvite && !data.inviteToken) {
+      setError('inviteToken', {
+        message: 'Paste the invite link you received',
+      });
+      return;
+    }
     try {
       await registerAccount(data);
       onSent(data.email);
@@ -52,51 +58,42 @@ export function PersonalSignupForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
-      {inviteToken && (
-        <p className="flex items-center gap-2 rounded-[10px] bg-primary-100 px-4 py-3 text-sm font-medium text-gray-900">
-          <Users className="h-4 w-4 text-primary-base" aria-hidden />
-          You&apos;re joining your team with an invite link.
-        </p>
-      )}
+    <form
+      onSubmit={handleSubmit(onSubmit)}
+      className="flex flex-col gap-4"
+      noValidate
+    >
       <FormField
         id="signup-name"
         label="Full Name"
         autoComplete="name"
-        placeholder="Your name"
+        placeholder="Maya Lin"
         error={errors.name?.message}
         {...register('name')}
       />
-      <FormField
-        id="signup-email"
-        label="Email Address"
-        type="email"
-        autoComplete="email"
-        placeholder="you@example.com"
-        error={errors.email?.message}
-        {...register('email')}
-      />
-      {!inviteToken && showInviteField && (
+      {withInvite && (
         <FormField
           id="signup-invite"
-          label="Invite link"
-          optional
-          placeholder="Paste the invite link from your email"
+          label="Organisation Invite Link"
+          placeholder="Paste the link from your invite email"
+          className="font-mono"
           error={errors.inviteToken?.message}
           {...register('inviteToken', { setValueAs: toInviteToken })}
         />
       )}
-      <SubmitButton isSubmitting={isSubmitting} />
-      {!inviteToken && !showInviteField && (
-        <Button
-          type="button"
-          variant="link"
-          onClick={() => setShowInviteField(true)}
-          className="w-full text-gray-600"
-        >
-          Have an organisation invite link? Join your team
-        </Button>
-      )}
+      <FormField
+        id="signup-email"
+        label="Email"
+        type="email"
+        autoComplete="email"
+        placeholder="maya@company.com"
+        error={errors.email?.message}
+        {...register('email')}
+      />
+      <SubmitButton
+        isSubmitting={isSubmitting}
+        label={withInvite ? 'Join Workspace' : 'Create Account'}
+      />
     </form>
   );
 }

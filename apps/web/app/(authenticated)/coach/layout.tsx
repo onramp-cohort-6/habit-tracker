@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/hooks/use-auth';
+import { CoachConsoleShell } from '@/components/coach/coach-console-shell';
 
 const COACH_CONSOLE_ROLES = new Set(['ORG_ADMIN', 'COACH']);
 
@@ -18,5 +19,7 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
     }
   }, [isAllowed, isLoading, router, user]);
 
-  return isAllowed ? <>{children}</> : null;
+  return isAllowed ? (
+    <CoachConsoleShell user={user}>{children}</CoachConsoleShell>
+  ) : null;
 }

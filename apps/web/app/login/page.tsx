@@ -1,188 +1,225 @@
 'use client';
 
-import { Suspense, useRef, useState, type KeyboardEvent } from 'react';
+import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CadenceLogo } from '@/components/brand/cadence-logo';
+import { LIFE_AREA_STYLES } from '@/components/brand/life-areas';
 import { CheckEmail } from './_components/check-email';
+import { DevAccounts } from './_components/dev-accounts';
 import { OrganizationSignupForm } from './_components/organization-signup-form';
 import { PersonalSignupForm } from './_components/personal-signup-form';
-import { DevAccounts } from './_components/dev-accounts';
 import { SignInForm } from './_components/sign-in-form';
 
-const MODES = [
-  { id: 'signin', label: 'Sign In', title: 'Sign in to Cadence' },
-  { id: 'signup', label: 'Personal Sign Up', title: 'Create your account' },
-  {
-    id: 'organization',
-    label: 'Organisation Setup',
-    title: 'Set up your organisation',
+type View = 'signup' | 'signin' | 'invite';
+type Workspace = 'individual' | 'organization';
+
+const HEADINGS: Record<View, { title: string; subtitle: string }> = {
+  signup: {
+    title: 'Create your workspace',
+    subtitle:
+      'Start tracking habits privately or set up an organisation program.',
   },
-] as const;
+  signin: {
+    title: 'Welcome back',
+    subtitle: 'Sign in to continue your daily check-ins and AI coaching.',
+  },
+  invite: {
+    title: 'Join your team',
+    subtitle: 'Paste your organisation invite link to join privately.',
+  },
+};
 
-type Mode = (typeof MODES)[number]['id'];
-
-const LIFE_AREAS = [
-  { name: 'Career', className: 'bg-[#3B82F6]' },
-  { name: 'Health', className: 'bg-[#10B981]' },
-  { name: 'Social', className: 'bg-[#F59E0B]' },
-  { name: 'Learning', className: 'bg-[#8B5CF6]' },
+const WORKSPACES: { id: Workspace; label: string }[] = [
+  { id: 'individual', label: 'Individual (Personal)' },
+  { id: 'organization', label: 'Organisation (HR / Coaching)' },
 ];
 
 function HeroPanel() {
   return (
-    <div className="relative hidden w-1/2 flex-col justify-between bg-gradient-to-br from-gray-900 via-gray-900 to-primary-base/60 px-12.5 py-15 lg:flex">
+    <section className="flex flex-col justify-between gap-8 border-b border-outline-variant bg-gradient-to-br from-surface via-ai-surface to-ai-surface-end p-8 lg:min-h-screen lg:border-r lg:border-b-0 lg:p-12">
       <div className="flex items-center gap-2.5">
-        <span className="text-2xl text-primary-base" aria-hidden>
-          ✦
+        <CadenceLogo size={28} />
+        <span className="font-headline text-headline-lg text-on-surface">
+          Cadence
         </span>
-        <span className="text-xl font-semibold text-white">Cadence</span>
       </div>
 
-      <div className="flex flex-col gap-8">
-        <h1 className="text-5xl font-bold leading-[1.2] tracking-[-0.5px] text-white">
-          Build balanced habits across Career, Health, Social, and Learning.
+      <div className="flex max-w-lg flex-col gap-6">
+        <h1 className="font-headline text-display-md-mobile text-balance text-on-surface lg:text-display-md">
+          Build balanced habits across Career, Health, Social, and Learning —
+          guided by private AI coaching.
         </h1>
-        <p className="text-lg leading-normal text-gray-300">
-          Guided by private AI coaching. Your habits stay yours.
-        </p>
 
-        <ul className="flex flex-wrap gap-2" aria-label="Life areas">
-          {LIFE_AREAS.map((area) => (
+        <ul className="flex flex-wrap gap-2.5" aria-label="Life areas">
+          {LIFE_AREA_STYLES.map((area) => (
             <li
-              key={area.name}
-              className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium text-white"
+              key={area.key}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label-lg',
+                area.pill,
+              )}
             >
               <span
-                className={cn('h-2 w-2 rounded-full', area.className)}
+                className={cn('h-2.5 w-2.5 rounded-full', area.dot)}
                 aria-hidden
               />
-              {area.name}
+              {area.label}
             </li>
           ))}
         </ul>
 
-        <div className="max-w-md rounded-xl border border-white/10 bg-white/5 p-5">
-          <p className="flex items-center gap-2 text-sm font-semibold text-primary-300">
-            <Sparkles className="h-4 w-4" aria-hidden />
-            Weekly insight
+        <article className="flex flex-col gap-2.5 rounded-xl border border-outline-variant bg-surface-container-lowest p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-label-sm text-ai-accent">
+              <Sparkles className="h-4 w-4" aria-hidden />
+              AI Weekly Coaching Insight
+            </span>
+            <span className="rounded-full bg-social-container px-2 py-0.5 text-label-sm text-on-social-container">
+              Focus nudge: Social
+            </span>
+          </div>
+          <p className="text-body-md text-pretty text-on-surface-variant">
+            “Your Career and Health routines are steady at 82%. Try a 5-minute
+            voice note to a friend after dinner to rebuild Social momentum.”
           </p>
-          <p className="mt-2 text-sm leading-[1.6] text-gray-200">
-            Health was your strongest area this week. Learning slipped on busy
-            days, so try a 10-minute version on Tuesdays and Thursdays.
-          </p>
-        </div>
+        </article>
       </div>
-    </div>
+
+      <p className="text-body-sm text-on-secondary-container">
+        Private by default · Multi-tenant ready for teams &amp; universities
+      </p>
+    </section>
+  );
+}
+
+function TextButton({
+  prompt,
+  action,
+  onClick,
+}: {
+  prompt: string;
+  action: string;
+  onClick: () => void;
+}) {
+  return (
+    <p className="text-body-sm text-on-surface-variant">
+      {prompt}{' '}
+      <button
+        type="button"
+        onClick={onClick}
+        className="cursor-pointer font-semibold text-on-surface hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        {action}
+      </button>
+    </p>
   );
 }
 
 function LoginContent() {
   const searchParams = useSearchParams();
   const inviteToken = searchParams.get('invite') ?? undefined;
-  const [mode, setMode] = useState<Mode>(inviteToken ? 'signup' : 'signin');
+  const [view, setView] = useState<View>(inviteToken ? 'invite' : 'signup');
+  const [workspace, setWorkspace] = useState<Workspace>('individual');
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const tabRefs = useRef<Record<Mode, HTMLButtonElement | null>>({
-    signin: null,
-    signup: null,
-    organization: null,
-  });
 
-  // Arrow keys move between tabs, as in the WAI-ARIA tabs pattern
-  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    const index = MODES.findIndex((m) => m.id === mode);
-    const step = event.key === 'ArrowRight' ? 1 : -1;
-    const next = MODES[(index + step + MODES.length) % MODES.length]!.id;
-    setMode(next);
-    tabRefs.current[next]?.focus();
-  };
-
-  const current = MODES.find((m) => m.id === mode)!;
+  const heading = HEADINGS[view];
 
   return (
-    <div className="flex min-h-screen bg-white">
+    <div className="grid min-h-screen grid-cols-1 lg:grid-cols-2">
       <HeroPanel />
 
-      <div className="relative flex w-full flex-col justify-between lg:w-1/2">
-        <div className="flex flex-1 items-center justify-center px-6 py-12">
-          <div className="flex w-full max-w-120 flex-col items-center gap-8">
-            {sentTo ? (
-              <CheckEmail email={sentTo} onBack={() => setSentTo(null)} />
-            ) : (
-              <>
+      <main className="flex items-center justify-center bg-surface-container-lowest p-8 lg:min-h-screen lg:p-12">
+        <div className="flex w-full max-w-md flex-col gap-6">
+          {sentTo ? (
+            <CheckEmail email={sentTo} onBack={() => setSentTo(null)} />
+          ) : (
+            <>
+              <header className="flex flex-col gap-1">
+                <h2 className="font-headline text-headline-lg text-on-surface">
+                  {heading.title}
+                </h2>
+                <p className="text-body-md text-on-surface-variant">
+                  {heading.subtitle}
+                </p>
+              </header>
+
+              {view === 'signup' && (
                 <div
-                  role="tablist"
-                  aria-label="Choose how to continue"
-                  className="grid w-full grid-cols-3 gap-1 rounded-[10px] bg-gray-200 p-1"
+                  role="radiogroup"
+                  aria-label="Workspace type"
+                  className="grid grid-cols-2 gap-1 rounded-lg border border-outline-variant bg-surface p-1"
                 >
-                  {MODES.map((m) => (
+                  {WORKSPACES.map((option) => (
                     <button
-                      key={m.id}
-                      ref={(el) => {
-                        tabRefs.current[m.id] = el;
-                      }}
-                      id={`tab-${m.id}`}
+                      key={option.id}
                       type="button"
-                      role="tab"
-                      aria-selected={mode === m.id}
-                      aria-controls={`panel-${m.id}`}
-                      tabIndex={mode === m.id ? 0 : -1}
-                      onClick={() => setMode(m.id)}
-                      onKeyDown={onTabKeyDown}
+                      role="radio"
+                      aria-checked={workspace === option.id}
+                      onClick={() => setWorkspace(option.id)}
                       className={cn(
-                        'rounded-lg px-2 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary-base',
-                        mode === m.id
-                          ? 'bg-white text-gray-900 shadow-sm'
-                          : 'text-gray-600 hover:text-gray-900',
+                        'cursor-pointer rounded-lg px-3 py-2 text-label-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary',
+                        workspace === option.id
+                          ? 'border border-outline-variant bg-surface-container-lowest text-on-surface shadow-sm'
+                          : 'text-on-surface-variant hover:text-on-surface',
                       )}
                     >
-                      {m.label}
+                      {option.label}
                     </button>
                   ))}
                 </div>
+              )}
 
-                <div
-                  id={`panel-${mode}`}
-                  role="tabpanel"
-                  aria-labelledby={`tab-${mode}`}
-                  className="flex w-full flex-col gap-6"
-                >
-                  <h2 className="text-center text-2xl font-bold leading-[1.3] text-gray-900">
-                    {inviteToken && mode === 'signup'
-                      ? 'Join your team'
-                      : current.title}
-                  </h2>
-                  {mode === 'signin' && <SignInForm onSent={setSentTo} />}
-                  {mode === 'signup' && (
-                    <PersonalSignupForm
-                      inviteToken={inviteToken}
-                      onSent={setSentTo}
-                    />
-                  )}
-                  {mode === 'organization' && (
-                    <OrganizationSignupForm onSent={setSentTo} />
-                  )}
-                </div>
+              {view === 'signin' && <SignInForm onSent={setSentTo} />}
+              {view === 'signup' && workspace === 'individual' && (
+                <PersonalSignupForm onSent={setSentTo} />
+              )}
+              {view === 'signup' && workspace === 'organization' && (
+                <OrganizationSignupForm onSent={setSentTo} />
+              )}
+              {view === 'invite' && (
+                <PersonalSignupForm
+                  withInvite
+                  inviteToken={inviteToken}
+                  onSent={setSentTo}
+                />
+              )}
 
-                <p className="text-center text-sm font-medium leading-[1.6] text-gray-600">
-                  We&apos;ll email you a magic link to sign in instantly.
-                  <br />
-                  No password required.
-                </p>
+              <DevAccounts />
 
-                <DevAccounts />
-              </>
-            )}
-          </div>
+              <div className="flex flex-col items-center gap-2 border-t border-outline-variant pt-4">
+                {view === 'invite' ? (
+                  <TextButton
+                    prompt="Want a fresh workspace?"
+                    action="Create an account"
+                    onClick={() => setView('signup')}
+                  />
+                ) : (
+                  <TextButton
+                    prompt="Have an organisation invite link?"
+                    action="Join your team"
+                    onClick={() => setView('invite')}
+                  />
+                )}
+                {view === 'signin' ? (
+                  <TextButton
+                    prompt="New to Cadence?"
+                    action="Create Account"
+                    onClick={() => setView('signup')}
+                  />
+                ) : (
+                  <TextButton
+                    prompt="Already have an account?"
+                    action="Sign In"
+                    onClick={() => setView('signin')}
+                  />
+                )}
+              </div>
+            </>
+          )}
         </div>
-
-        <footer className="px-6 py-6">
-          <p className="text-center text-sm font-medium leading-[1.6] text-gray-600">
-            © {new Date().getFullYear()} Cadence. All rights reserved.
-          </p>
-        </footer>
-      </div>
+      </main>
     </div>
   );
 }

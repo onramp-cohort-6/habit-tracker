@@ -3,7 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, Settings, LogOut, Building2 } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Settings,
+  LogOut,
+  Building2,
+  ShieldCheck,
+} from 'lucide-react';
+import { CadenceLogo } from '@/components/brand/cadence-logo';
 import { useAuth, useUser } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import {
@@ -67,6 +74,8 @@ export function AppSidebar() {
   const { user } = useUser({ redirectOnUnauthenticated: false });
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const canOpenCoachConsole =
+    user?.role === 'ORG_ADMIN' || user?.role === 'COACH';
   const mainNavItems = isSuperAdmin ? superAdminNavItems : orgNavItems;
   const secondaryNavItems = isSuperAdmin
     ? superAdminSecondaryNavItems
@@ -84,11 +93,9 @@ export function AppSidebar() {
       <SidebarHeader className="px-5 py-6">
         {/* Logo */}
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-base">
-            <span className="text-lg font-bold text-white">✦</span>
-          </div>
-          <span className="text-xl font-semibold text-gray-900">
-            Bootcamp Starter
+          <CadenceLogo size={24} />
+          <span className="font-headline text-headline-md text-on-surface">
+            Cadence
           </span>
         </Link>
       </SidebarHeader>
@@ -132,6 +139,19 @@ export function AppSidebar() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              {canOpenCoachConsole && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    className="mt-2 h-11 gap-3 rounded-lg bg-primary-container/50 px-3 text-sm font-semibold text-on-primary-container transition-colors hover:bg-primary-container hover:text-on-primary-container"
+                  >
+                    <Link href="/coach/invites">
+                      <ShieldCheck className="h-5 w-5" />
+                      <span>Coach Console</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
