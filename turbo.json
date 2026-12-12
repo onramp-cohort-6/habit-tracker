@@ -25,7 +25,13 @@
         "REDIS_URL",
         "MAILPIT_URL",
         "APP_URL",
-        "DEV_LOGIN_ENABLED"
+        "DEV_LOGIN_ENABLED",
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_SECURE",
+        "SMTP_USER",
+        "SMTP_PASS",
+        "SMTP_FROM"
       ]
     },
     "dev": {
@@ -39,6 +45,12 @@
         "MAILPIT_URL",
         "APP_URL",
         "DEV_LOGIN_ENABLED",
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_SECURE",
+        "SMTP_USER",
+        "SMTP_PASS",
+        "SMTP_FROM",
         "NEXT_PUBLIC_API_URL"
       ]
     },
