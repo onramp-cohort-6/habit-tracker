@@ -20,7 +20,19 @@
     "test:e2e": {
       "dependsOn": ["^build", "^db:build"],
       "cache": false,
-      "env": ["DATABASE_URL", "REDIS_URL", "MAILPIT_URL", "APP_URL"]
+      "env": [
+        "DATABASE_URL",
+        "REDIS_URL",
+        "MAILPIT_URL",
+        "APP_URL",
+        "DEV_LOGIN_ENABLED",
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_SECURE",
+        "SMTP_USER",
+        "SMTP_PASS",
+        "SMTP_FROM"
+      ]
     },
     "dev": {
       "dependsOn": ["^build", "^db:generate", "^db:build"],
@@ -32,6 +44,13 @@
         "NODE_ENV",
         "MAILPIT_URL",
         "APP_URL",
+        "DEV_LOGIN_ENABLED",
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_SECURE",
+        "SMTP_USER",
+        "SMTP_PASS",
+        "SMTP_FROM",
         "NEXT_PUBLIC_API_URL"
       ]
     },

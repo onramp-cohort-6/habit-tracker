@@ -15,8 +15,16 @@ a {
 }
 
 @theme inline {
-  /* Font Family */
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  /* Font Family (Cadence design: Instrument Sans body, Plus Jakarta Sans headings) */
+  --font-sans:
+    var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-body:
+    var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-headline:
+    var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display:
+    var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-source-code-pro), ui-monospace, monospace;
 
   /* Border Radius */
   --radius-sm: calc(var(--radius) - 4px);
@@ -60,123 +68,201 @@ a {
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Primary Colors (Green) */
-  --color-primary-base: #27a376;
-  --color-primary-400: #55c790;
-  --color-primary-300: #86d7b0;
-  --color-primary-200: #ceefdf;
-  --color-primary-100: #e7f7ef;
+  /*
+   * Cadence design tokens (AI Studio design, src/index.css). The starter's
+   * names (primary-base, gray-*, error, ...) are kept and point at the same
+   * palette, so existing classes keep working.
+   */
+  --color-on-primary: #ffffff;
+  --color-primary-container: #dae2fd;
+  --color-on-primary-container: #131b2e;
+  --color-secondary-container: #eaf1ff;
+  --color-on-secondary-container: #213145;
+  --color-surface: #f8fafc;
+  --color-on-surface: #0f172a;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f1f5f9;
+  --color-surface-container: #e2e8f0;
+  --color-on-surface-variant: #64748b;
+  --color-outline: #94a3b8;
+  --color-outline-variant: #e2e8f0;
+  --color-error-container: #ffedea;
+  --color-on-error-container: #410002;
 
-  /* Secondary Colors (Yellow) */
-  --color-secondary-base: #ffd023;
-  --color-secondary-400: #ffde65;
-  --color-secondary-300: #ffeca7;
-  --color-secondary-200: #fff6d3;
-  --color-secondary-100: #fffae9;
+  /* Life areas */
+  --color-career: #3b82f6;
+  --color-career-container: #edf0ff;
+  --color-on-career-container: #004395;
+  --color-health: #10b981;
+  --color-health-container: #beffdb;
+  --color-on-health-container: #005236;
+  --color-social: #f59e0b;
+  --color-social-container: #ffeede;
+  --color-on-social-container: #653e00;
+  --color-learning: #8b5cf6;
+  --color-learning-container: #f6edff;
+  --color-on-learning-container: #5516be;
 
-  /* Alert - Success */
-  --color-success: #0caf60;
-  --color-success-dark: #0ba259;
-  --color-success-light: #55c790;
+  /* AI surfaces */
+  --color-ai-surface: #f6edff;
+  --color-ai-surface-end: #edf0ff;
+  --color-ai-border: #e9ddff;
+  --color-ai-accent: #6d3bd7;
 
-  /* Alert - Warning */
-  --color-warning: #ffd023;
-  --color-warning-dark: #e6bb20;
-  --color-warning-light: #ffde65;
+  /* Starter names, mapped onto the Cadence palette */
+  --color-primary-base: #0f172a;
+  --color-primary-400: #334155;
+  --color-primary-300: #94a3b8;
+  --color-primary-200: #e2e8f0;
+  --color-primary-100: #f1f5f9;
 
-  /* Alert - Error */
-  --color-error: #e03137;
-  --color-error-dark: #c02337;
-  --color-error-light: #ffedec;
+  --color-secondary-base: #505f76;
+  --color-secondary-400: #64748b;
+  --color-secondary-300: #94a3b8;
+  --color-secondary-200: #dae2fd;
+  --color-secondary-100: #eaf1ff;
 
-  /* Greyscale */
-  --color-gray-50: #fafafa;
-  --color-gray-100: #f8f8f8;
-  --color-gray-200: #f1f2f4;
-  --color-gray-300: #e9eaec;
-  --color-gray-400: #cbd5e0;
-  --color-gray-500: #a0aec0;
-  --color-gray-600: #687588;
-  --color-gray-700: #323b49;
-  --color-gray-800: #1f2937;
-  --color-gray-900: #111827;
+  --color-success: #10b981;
+  --color-success-dark: #005236;
+  --color-success-light: #beffdb;
 
-  /* Additional Colors */
+  --color-warning: #f59e0b;
+  --color-warning-dark: #653e00;
+  --color-warning-light: #ffeede;
+
+  --color-error: #ba1a1a;
+  --color-error-dark: #410002;
+  --color-error-light: #ffedea;
+
+  --color-gray-50: #f8fafc;
+  --color-gray-100: #f1f5f9;
+  --color-gray-200: #f1f5f9;
+  --color-gray-300: #e2e8f0;
+  --color-gray-400: #cbd5e1;
+  --color-gray-500: #94a3b8;
+  --color-gray-600: #64748b;
+  --color-gray-700: #334155;
+  --color-gray-800: #1e293b;
+  --color-gray-900: #0f172a;
+
   --color-white: #ffffff;
-  --color-orange: #fe964a;
-  --color-blue: #2f78ee;
-  --color-purple: #8c62ff;
+  --color-orange: #f59e0b;
+  --color-blue: #3b82f6;
+  --color-purple: #8b5cf6;
+
+  /* Type scale (size / line-height / letter-spacing / weight) */
+  --text-display-md: 36px;
+  --text-display-md--line-height: 44px;
+  --text-display-md--letter-spacing: -0.5px;
+  --text-display-md--font-weight: 700;
+  --text-display-md-mobile: 28px;
+  --text-display-md-mobile--line-height: 36px;
+  --text-display-md-mobile--letter-spacing: -0.25px;
+  --text-display-md-mobile--font-weight: 700;
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 32px;
+  --text-headline-lg--letter-spacing: -0.3px;
+  --text-headline-lg--font-weight: 700;
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 26px;
+  --text-headline-md--letter-spacing: -0.2px;
+  --text-headline-md--font-weight: 600;
+  --text-title-md: 15px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--font-weight: 600;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 21px;
+  --text-body-md--font-weight: 400;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 19px;
+  --text-body-sm--font-weight: 400;
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--font-weight: 600;
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.2px;
+  --text-label-sm--font-weight: 600;
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 18px;
+  --text-mono-md--font-weight: 500;
+
+  /* Motion */
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
 :root {
-  --radius: 0.625rem;
+  /* 8px base: rounded-sm 4px, rounded-md 6px, rounded-lg 8px, rounded-xl 12px, rounded-2xl 16px */
+  --radius: 0.5rem;
 
-  /* Light Theme */
-  --background: #ffffff;
-  --foreground: #111827;
+  /* Light Theme (Cadence: navy primary on slate surfaces) */
+  --background: #f8fafc;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #111827;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #111827;
-  --primary: #27a376;
+  --popover-foreground: #0f172a;
+  --primary: #0f172a;
   --primary-foreground: #ffffff;
-  --secondary: #ffd023;
-  --secondary-foreground: #111827;
-  --muted: #f1f2f4;
-  --muted-foreground: #687588;
-  --accent: #e7f7ef;
-  --accent-foreground: #27a376;
-  --destructive: #e03137;
-  --border: #e9eaec;
-  --input: #e9eaec;
-  --ring: #27a376;
-  --chart-1: #27a376;
-  --chart-2: #ffd023;
-  --chart-3: #2f78ee;
-  --chart-4: #8c62ff;
-  --chart-5: #fe964a;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #111827;
-  --sidebar-primary: #27a376;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172a;
+  --destructive: #ba1a1a;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #0f172a;
+  --chart-1: #3b82f6;
+  --chart-2: #10b981;
+  --chart-3: #f59e0b;
+  --chart-4: #8b5cf6;
+  --chart-5: #6d3bd7;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #0f172a;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e7f7ef;
-  --sidebar-accent-foreground: #27a376;
-  --sidebar-border: #e9eaec;
-  --sidebar-ring: #27a376;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #0f172a;
 }
 
 .dark {
-  --background: #111827;
-  --foreground: #fafafa;
-  --card: #1f2937;
-  --card-foreground: #fafafa;
-  --popover: #1f2937;
-  --popover-foreground: #fafafa;
-  --primary: #27a376;
-  --primary-foreground: #ffffff;
-  --secondary: #ffd023;
-  --secondary-foreground: #111827;
-  --muted: #323b49;
-  --muted-foreground: #a0aec0;
-  --accent: #0ba259;
-  --accent-foreground: #ffffff;
-  --destructive: #e03137;
-  --border: #323b49;
-  --input: #323b49;
-  --ring: #27a376;
-  --chart-1: #55c790;
-  --chart-2: #ffde65;
-  --chart-3: #2f78ee;
-  --chart-4: #8c62ff;
-  --chart-5: #fe964a;
-  --sidebar: #1f2937;
-  --sidebar-foreground: #fafafa;
-  --sidebar-primary: #27a376;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #323b49;
-  --sidebar-accent-foreground: #55c790;
-  --sidebar-border: #323b49;
-  --sidebar-ring: #27a376;
+  --background: #0f172a;
+  --foreground: #f8fafc;
+  --card: #1e293b;
+  --card-foreground: #f8fafc;
+  --popover: #1e293b;
+  --popover-foreground: #f8fafc;
+  --primary: #dae2fd;
+  --primary-foreground: #131b2e;
+  --secondary: #334155;
+  --secondary-foreground: #f8fafc;
+  --muted: #334155;
+  --muted-foreground: #94a3b8;
+  --accent: #334155;
+  --accent-foreground: #f8fafc;
+  --destructive: #ffb4ab;
+  --border: #334155;
+  --input: #334155;
+  --ring: #dae2fd;
+  --chart-1: #3b82f6;
+  --chart-2: #10b981;
+  --chart-3: #f59e0b;
+  --chart-4: #8b5cf6;
+  --chart-5: #6d3bd7;
+  --sidebar: #1e293b;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #dae2fd;
+  --sidebar-primary-foreground: #131b2e;
+  --sidebar-accent: #334155;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #334155;
+  --sidebar-ring: #dae2fd;
 }
 
 @layer base {
@@ -187,7 +273,15 @@ a {
     @apply bg-background text-foreground;
   }
 
-  /* Heading Styles - Manrope Bold */
+  /* Heading Styles - Plus Jakarta Sans */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-headline);
+  }
   h1 {
     @apply text-6xl font-bold leading-tight tracking-tight;
     letter-spacing: -0.5px;

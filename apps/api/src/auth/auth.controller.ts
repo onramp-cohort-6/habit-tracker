@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
+import { RegistrationService } from './registration.service';
 import { CurrentUser, Public } from './decorators';
 import type { AuthenticatedRequest } from './guards/auth.guard';
 import {
@@ -17,15 +18,19 @@ import {
   SESSION_TTL_SECONDS,
   sessionCookieOptions,
 } from './session.constants';
-import { toUserResponse } from './to-user-response';
 import {
   magicLinkRequestSchema,
   magicLinkVerifyRequestSchema,
+  registerOrganizationRequestSchema,
+  registerRequestSchema,
   type LogoutResponse,
   type MagicLinkRequest,
   type MagicLinkResponse,
   type MagicLinkVerifyRequest,
   type MagicLinkVerifyResponse,
+  type RegisterOrganizationRequest,
+  type RegisterRequest,
+  type RegisterResponse,
   type UserResponse,
 } from '@repo/contracts';
 import type { User } from '@repo/db';
@@ -33,7 +38,27 @@ import { ZodValidationPipe } from '../common/pipes';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly registrationService: RegistrationService,
+  ) {}
+
+  @Public()
+  @Post('register')
+  async register(
+    @Body(new ZodValidationPipe(registerRequestSchema)) body: RegisterRequest,
+  ): Promise<RegisterResponse> {
+    return this.registrationService.register(body);
+  }
+
+  @Public()
+  @Post('register-organization')
+  async registerOrganization(
+    @Body(new ZodValidationPipe(registerOrganizationRequestSchema))
+    body: RegisterOrganizationRequest,
+  ): Promise<RegisterResponse> {
+    return this.registrationService.registerOrganization(body);
+  }
 
   @Public()
   @Post('magic-link')
@@ -84,7 +109,7 @@ export class AuthController {
   }
 
   @Get('me')
-  getCurrentUser(@CurrentUser() user: User): UserResponse {
-    return toUserResponse(user);
+  getCurrentUser(@CurrentUser() user: User): Promise<UserResponse> {
+    return this.authService.getCurrentUser(user.id);
   }
 }

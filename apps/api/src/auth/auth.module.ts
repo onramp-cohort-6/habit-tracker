@@ -2,7 +2,10 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import Redis from 'ioredis';
 import { AuthService } from './auth.service';
+import { RegistrationService } from './registration.service';
 import { AuthController } from './auth.controller';
+import { DevLoginController } from './dev-login.controller';
+import { DevLoginService } from './dev-login.service';
 import { AuthGuard } from './guards/auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { SessionService } from './session.service';
@@ -12,6 +15,8 @@ import { MailModule } from '../mail/mail.module';
   imports: [MailModule],
   providers: [
     AuthService,
+    RegistrationService,
+    DevLoginService,
     SessionService,
     {
       provide: 'REDIS_CLIENT',
@@ -28,7 +33,7 @@ import { MailModule } from '../mail/mail.module';
       useClass: RolesGuard,
     },
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, DevLoginController],
   exports: [AuthService, SessionService],
 })
 export class AuthModule {}

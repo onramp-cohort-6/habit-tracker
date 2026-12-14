@@ -37,11 +37,23 @@ const ORG_ADMINS: Prisma.UserCreateManyInput[] = [
   },
 ];
 
-// Regular members, linked to the organization owned by `adminEmail`
-const MEMBERS = [
+// Members and coaches, linked to the organization owned by `adminEmail`
+const MEMBERS: {
+  email: string;
+  name: string;
+  role: 'MEMBER' | 'COACH';
+  adminEmail: string;
+}[] = [
   {
     email: 'member@techcorp.example.com',
     name: 'Maya Member',
+    role: 'MEMBER',
+    adminEmail: 'admin@techcorp.example.com',
+  },
+  {
+    email: 'coach@techcorp.example.com',
+    name: 'Carlos Coach',
+    role: 'COACH',
     adminEmail: 'admin@techcorp.example.com',
   },
 ];
@@ -81,7 +93,7 @@ export async function seedOrgAdmins(prisma: PrismaClient) {
 }
 
 export async function seedMembers(prisma: PrismaClient) {
-  console.log('Seeding members...');
+  console.log('Seeding members and coaches...');
 
   for (const { adminEmail, ...member } of MEMBERS) {
     const organization = await prisma.organization.findFirstOrThrow({
@@ -94,11 +106,12 @@ export async function seedMembers(prisma: PrismaClient) {
       create: {
         ...member,
         isConfirmed: true,
-        role: 'MEMBER',
         organizationId: organization.id,
       },
     });
   }
 
-  console.log(`Members: ${MEMBERS.map((u) => u.email).join(', ')} seeded.`);
+  console.log(
+    `Members and coaches: ${MEMBERS.map((u) => u.email).join(', ')} seeded.`,
+  );
 }

@@ -17,6 +17,7 @@
 
 ### B. Life Areas, Habits & Check-ins
 
+- **Shared and Private Life Areas**: every organization starts with the four default areas, shared by all its members. A member can also add their own areas, which only they see; archiving an area hides it without touching its habits (areas are never deleted while habits use them). A habit may only use a shared area or one of its own user's areas.
 - **Frequency Semantics**:
   - `DAILY`: scheduled every day.
   - `WEEKDAYS`: scheduled Monday–Friday.
@@ -76,7 +77,9 @@ Served by NestJS (`apps/api`, default port `3001`). Every endpoint is protected 
 
 ### Life Areas, Habits & Check-ins
 
-- `GET /life-areas`
+- `GET /life-areas` — The organization's shared areas plus the caller's own
+- `POST /life-areas` — Add a private life area for the caller
+- `PATCH /life-areas/:id/archive` — Archive one of the caller's own areas
 - `GET /habits?archived=false`
 - `POST /habits`
 - `PUT /habits/:id`

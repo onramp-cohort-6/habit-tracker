@@ -1,0 +1,136 @@
+'use client';
+
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Loader2, ShieldCheck } from 'lucide-react';
+import type { SharingConsentUpdateRequest } from '@repo/contracts';
+import { useSharingConsent } from '@/hooks/use-sharing-consent';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ApiError } from '@/lib/api';
+import { cn } from '@/lib/utils';
+
+type ShareScope = SharingConsentUpdateRequest['scope'];
+
+const OPTIONS: { scope: ShareScope; title: string; description: string }[] = [
+  {
+    scope: 'NONE',
+    title: 'Private (Default — Recommended)',
+    description: 'Only your anonymised scores count toward team-wide trends.',
+  },
+  {
+    scope: 'SUMMARY_ONLY',
+    title: 'Share Weekly Summary with My Coach',
+    description:
+      'Allows your assigned coach to view your weekly life-area completion rates. Never your notes or check-in details.',
+  },
+];
+
+/**
+ * "Coach Visibility & Privacy" (Docs/07 screen 4, part 2). Self-contained: it
+ * loads and saves the member's consent itself, and renders nothing for users
+ * who cannot share (PERSONAL workspaces, coaches, admins). Mount it as-is on
+ * the Profile page: <CoachVisibilityCard />.
+ */
+export function CoachVisibilityCard({ className }: { className?: string }) {
+  const { consent, isLoading, updateScope } = useSharingConsent();
+  const [savingScope, setSavingScope] = useState<ShareScope | null>(null);
+
+  if (isLoading) {
+    return <Skeleton className={cn('h-56 rounded-xl', className)} />;
+  }
+  if (!consent?.canShare) {
+    return null;
+  }
+
+  const select = async (scope: ShareScope) => {
+    if (scope === consent.scope || savingScope) return;
+    setSavingScope(scope);
+    try {
+      await updateScope(scope);
+      toast.success(
+        scope === 'NONE'
+          ? 'Sharing turned off. Your coach no longer sees your summary.'
+          : 'Your weekly summary is now shared with your coach.',
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Could not update sharing. Please try again.',
+      );
+    } finally {
+      setSavingScope(null);
+    }
+  };
+
+  return (
+    <article
+      className={cn(
+        'flex flex-col gap-4 rounded-xl border border-outline-variant bg-surface-container-lowest p-6',
+        className,
+      )}
+    >
+      <header className="flex items-center gap-2.5">
+        <ShieldCheck className="h-[22px] w-[22px] text-health" aria-hidden />
+        <h2 className="font-headline text-headline-md text-on-surface">
+          Coach Visibility &amp; Privacy
+        </h2>
+      </header>
+      <p className="text-body-md text-pretty text-on-surface-variant">
+        Your habits and check-ins are private by default. Organisation coaches
+        only see anonymised group trends.
+      </p>
+      <fieldset className="flex flex-col gap-3" disabled={savingScope !== null}>
+        <legend className="sr-only">Who can see your progress</legend>
+        {OPTIONS.map((option) => {
+          const isSelected = consent.scope === option.scope;
+          return (
+            <label
+              key={option.scope}
+              className={cn(
+                'flex cursor-pointer items-start gap-3 rounded-lg p-4 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary',
+                isSelected
+                  ? 'border-2 border-primary bg-surface/60'
+                  : 'border border-outline-variant bg-surface-container-lowest hover:bg-surface/40',
+              )}
+            >
+              <input
+                type="radio"
+                name="coach-visibility"
+                value={option.scope}
+                checked={isSelected}
+                onChange={() => select(option.scope)}
+                className="mt-0.5 h-4 w-4 accent-primary"
+              />
+              <span className="flex flex-1 flex-col gap-0.5">
+                <span className="flex items-center gap-2 text-label-lg text-on-surface">
+                  {option.title}
+                  {savingScope === option.scope && (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin text-on-surface-variant"
+                      aria-label="Saving"
+                    />
+                  )}
+                </span>
+                <span className="text-body-sm text-on-surface-variant">
+                  {option.description}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      {consent.scope === 'SUMMARY_ONLY' && consent.grantedAt && (
+        <p className="text-body-sm text-on-surface-variant">
+          Sharing since{' '}
+          {new Date(consent.grantedAt).toLocaleDateString(undefined, {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          })}
+          . You can stop at any time.
+        </p>
+      )}
+    </article>
+  );
+}
