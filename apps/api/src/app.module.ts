@@ -7,6 +7,9 @@ import { AuthModule } from './auth/auth.module';
 import { MailModule } from './mail/mail.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { SharingConsentModule } from './sharing-consent/sharing-consent.module';
+import { HabitsModule } from './habits/habits.module';
+import { CheckInsModule } from './check-ins/check-ins.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
 import { validateEnv } from './config/env';
 
@@ -23,6 +26,9 @@ import { validateEnv } from './config/env';
     MailModule,
     OrganizationsModule,
     SharingConsentModule,
+    HabitsModule,
+    CheckInsModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],

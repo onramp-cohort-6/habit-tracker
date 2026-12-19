@@ -39,11 +39,11 @@ export function DevAccounts() {
 
   if (accounts.length === 0) return null;
 
-  const signIn = async (email: string) => {
+  const signIn = async (email: string, role: DevAccountResponse['role']) => {
     setPendingEmail(email);
     try {
       await signInAs({ email });
-      router.replace('/dashboard');
+      router.replace(role === 'SUPER_ADMIN' ? '/organizations' : '/today');
     } catch (error) {
       toast.error(
         error instanceof ApiError ? error.message : 'Could not sign in.',
@@ -68,7 +68,7 @@ export function DevAccounts() {
           <li key={account.email}>
             <button
               type="button"
-              onClick={() => signIn(account.email)}
+              onClick={() => signIn(account.email, account.role)}
               disabled={pendingEmail !== null}
               title={account.email}
               className="flex h-full w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
