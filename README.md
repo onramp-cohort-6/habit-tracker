@@ -34,6 +34,8 @@ npm run dev     # starts Next.js web (:3000) + NestJS API (:3001) + Mailpit (:80
 - **API**: <http://localhost:3001>
 - **Mailpit (dev emails & magic links)**: <http://localhost:8025>
 
+AI defaults to a deterministic stub. To use an existing native Ollama installation, run `npm run ai:setup` and restart development. `npm run ai:setup -- --docker` provisions an optional separate runtime on port 11435. See [AI setup and handler integration](./Docs/05-ai-ollama-architecture.md#local-setup) for model, environment, and teammate handoff details.
+
 ## Documentation
 
 See [Docs/README.md](./Docs/README.md) for the complete architecture, multi-tenancy & privacy model, Prisma/PostgreSQL data model, REST API surface, AI coaching architecture, repository layout, and UI design prompts.
