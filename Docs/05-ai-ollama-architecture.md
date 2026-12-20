@@ -1,6 +1,6 @@
 # 5. Ollama-Ready AI Architecture
 
-Because the local LLM runtime (**Ollama**) will be wired in during a later phase, the AI layer in `apps/api/src/ai-coaching/` uses a strict **Port & Adapter** boundary backed by Zod v4 structured JSON contracts (`@repo/contracts`), Redis + BullMQ (`ai-coaching` queue), and PostgreSQL `AiJob` tracking.
+The AI backbone in `apps/api/src/ai-coaching/` provides interchangeable **stub** and **Ollama** providers backed by Zod v4 structured JSON contracts (`@repo/contracts`), Redis + BullMQ (`ai-coaching` queue), and PostgreSQL `AiJob` tracking. Y2 implements this infrastructure; feature handlers, triggers, and result persistence in the flow below belong to the follow-up tickets.
 
 ---
 
@@ -74,19 +74,19 @@ export interface AiCoachProvider {
 
 ### Swappable Implementations
 
-1. **`StubAiCoachProvider` (Phase 1 / Dev / Automated Tests)**:
+1. **`StubAiCoachProvider` (default / demos / automated tests)**:
    - Deterministic, rule-based implementation returning realistic recommendations, insights, and adjustments immediately.
    - Enables full end-to-end UI, Supertest API, and Playwright verification without requiring GPU/Ollama running locally.
-2. **`OllamaAiCoachProvider` (Phase 2 / Local LLM)**:
+2. **`OllamaAiCoachProvider` (optional local LLM)**:
    - Calls `POST ${OLLAMA_BASE_URL}/api/chat` via Node 24's built-in `fetch` with `AbortSignal.timeout(OLLAMA_TIMEOUT_MS)`:
      - `format`: `z.toJSONSchema(schema)` generated directly from the `@repo/contracts` Zod v4 output schemas (enforced natively by Ollama structured outputs).
-     - `stream: false`, `options: { temperature: 0.3 }` for deterministic JSON structure and grounded coaching tone.
+     - `stream: false`, `think: false`, `options: { temperature: 0.3, num_predict: 2048 }` for bounded structured output. Model wording is not deterministic.
    - Validates the parsed JSON payload with `schema.parse(...)` before returning to `AiCoachingProcessor`.
-   - Recommended local models: `qwen2.5:7b` or `llama3.1:8b`.
+   - Default local model: `qwen3.5:4b`. An embedding model such as `qwen3-embedding:0.6b` cannot generate coaching output and is not needed for Y2.
    - Configured strictly via Zod-validated environment variables (`apps/api/src/config/env.ts`, `apps/api/env.d.ts`, `.env.example`, and `turbo.json`):
      - `AI_PROVIDER=stub|ollama`
-     - `OLLAMA_BASE_URL=http://localhost:11434` (or `http://ollama:11434` inside Docker)
-     - `OLLAMA_MODEL=qwen2.5:7b`
+     - `OLLAMA_BASE_URL=http://localhost:11434` (native) or `http://localhost:11435` (optional Docker runtime, API running on the host)
+     - `OLLAMA_MODEL=qwen3.5:4b`
      - `OLLAMA_TIMEOUT_MS=60000`
 
 ---
@@ -100,3 +100,92 @@ export interface AiCoachProvider {
 | **3. Weekly Insight**        | Weekly schedule or on-demand request (1 per ISO week)                                                      | Last 7 days completion % per life area, weakest area, active streaks (no sensitive notes/PII)                                                | Stored per `(organizationId, userId, weekStartDate)`. Short paragraph nudging the weakest life area.                                                                                            |
 | **4. Habit Adjustment**      | Check-in evaluator detects repeated misses (e.g., `>= 3` missed scheduled days in 7d, or `< 40%` over 14d) | Habit title, current frequency, miss rate, user `stressLevel` and `sleepHours`                                                               | Suggests an easier version (`title`, `frequency`, `rationale`). **Accept** updates/forks the habit (`parentHabitId`); **Dismiss** sets a 14-day cooldown.                                       |
 | **5. Program Insights**      | Weekly org schedule or Coach "Generate Summary" (rate-limited)                                             | **Aggregated organization stats only** (area averages, participation %, 30-day delta, `k >= 5` check)                                        | Stored in `AiProgramInsight`; accessible only to `COACH` and `ORG_ADMIN` users in that `organizationId`.                                                                                        |
+
+## Local Setup
+
+Run `npm run setup` and `npm run dev` as usual. `AI_PROVIDER=stub` is the default: no Ollama process, GPU, embedding model, or external API key is required for tests and demos.
+
+For an existing native Ollama installation:
+
+```bash
+npm run ai:setup -- --check  # verify the server and configured generation model; change nothing
+npm run ai:setup            # pull the model only if missing; set the four AI values in apps/api/.env
+```
+
+Restart `npm run dev` after changing environment settings. The setup command preserves other API settings. Set `AI_PROVIDER=stub` to return to deterministic output. Ollama errors fail the job and use the normal retry policy; there is no silent fallback to stub output.
+
+For teammates who prefer Docker:
+
+```bash
+npm run ai:setup -- --docker
+npm run ai:setup -- --docker --check
+```
+
+The optional `ai` Compose profile starts only Ollama, stores models in `ollama_data`, and exposes port **11435** on localhost so native Ollama can continue using **11434**. This is a separate model store, so its first setup can download several GB even if native Ollama already has the model. It works on CPU; GPU passthrough is not configured. Normal setup/CI never starts it or downloads models. Stop it with `docker compose --profile ai stop ollama`.
+
+The timeout defaults to 60,000 ms and accepts 1–600,000 ms. Increase `OLLAMA_TIMEOUT_MS` when cold starts or CPU generation need longer. The API currently runs on the host; if it is containerized later, use the Compose hostname `http://ollama:11434` inside that network.
+
+## Shared Contracts and Handoffs
+
+All prompt contexts, outputs, queue references, and polling responses are exported from `@repo/contracts`. Providers validate inputs and model outputs; unknown context fields are rejected. Only handlers should assemble prompts from tenant-scoped records. Do not send dates of birth, email addresses, IDs, notes, or entire database records to the provider.
+
+- `RecommendationPromptContext`: derived age, job title, goals, stress, sleep, active habit titles, and dismissed titles. `RecommendationSet.recommendations` contains **career / health / social / learning**, each with 3–5 `{ title, rationale, frequency }` suggestions.
+- `WeeklyInsightPromptContext`: ISO week-start date, completion percentages for all four areas, the already calculated weakest area, and `{ title, count, unit }` active streaks. Output is `{ weakestLifeArea, summaryParagraph }`. Analytics stay outside the provider.
+- `HabitAdjustmentPromptContext` / `HabitAdjustmentOutput` are **provisional for Jeffry**. The current shape covers the habit title/frequency, scheduled misses, stress, sleep, and a suggested title/frequency/rationale.
+- `ProgramInsightPromptContext` / `ProgramInsightOutput` are **provisional for Fadel**. They accept reporting dates, participation, completion delta, four area rates, and an active-member count of at least five; output is `{ summaryMarkdown }`. The handler must calculate eligible aggregates and enforce the privacy threshold before calling the provider. Schema validation alone cannot establish anonymity.
+
+These placeholders enable integration; teammate agreement is still needed before their feature tickets finalize them. Change their contracts and both adapters together. Rebuild contracts with `npx tsc -p packages/contracts` before downstream checks.
+
+J1's frequency contract was not present when Y2 was implemented. `habitFrequencySchema` now supplies the shared discriminated union under `packages/contracts/src/habits/`: `{ frequencyType, frequencyConfig }`, with `DAILY`/`WEEKDAYS` using `{}`, `CUSTOM_DAYS` using ISO `{ days: [1, 3, 5] }`, and `X_PER_WEEK` using `{ target: 3 }`. J1 should reuse it rather than add a second frequency definition.
+
+## How to Add an AI Handler
+
+1. Import `AiCoachingModule` in your feature module. Register a singleton injectable handler in that module's `providers` and import the feature module into `AppModule`.
+2. Inject `AiHandlerRegistry`, `PrismaService`, and `@Inject(AI_COACH_PROVIDER) coach: AiCoachProvider`. Register one callback in the constructor, before workers start:
+
+   ```ts
+   registry.register('HABIT_ADJUSTMENT', (job) => this.handle(job));
+   ```
+
+3. In `handle(job: AiJob)`, validate `job.payload` using your schema from `@repo/contracts`, load records with **both** their IDs and `job.organizationId`, build the prompt, call the appropriate provider method, and persist the output transactionally. Program insights use `userId=null`; other jobs require a user. Store references in payloads and load current data when possible. Do not register no-op handlers for unfinished features: a missing handler fails explicitly.
+4. Enqueue from your feature service:
+
+   ```ts
+   await jobs.enqueue(
+     'HABIT_ADJUSTMENT',
+     organizationId,
+     userId,
+     { habitId },
+     `${organizationId}-adjustment-${habitId}-${triggerVersion}`,
+   );
+   ```
+
+The key identifies one logical request, including the tenant and a stable trigger/version. It must contain 1–200 letters, digits, underscores, or hyphens, and cannot be only digits. The database key is globally unique; reusing it with a different tenant, owner, type, or payload raises a conflict. The same request returns the existing job, including after completion. A deliberate new request needs a new key. Registering a second handler for the same job type fails at startup; no processor switch needs editing.
+
+BullMQ can redeliver work after a crash or lost lock. **Handlers must make their writes idempotent**, using a transaction and the feature's unique result/trigger key; queue deduplication does not guarantee exactly-once side effects. Do not swallow generation errors: let the processor record and retry them. The processor owns job lifecycle updates, not the handler.
+
+## Queue Lifecycle and Polling
+
+The database inserts an `AiJob` with `skipDuplicates` against its unique idempotency key; Redis receives only `{ aiJobId, organizationId }`, with `jobId=idempotencyKey`. Jobs have three total attempts and exponential backoff starting at one second. Each attempt marks `PROCESSING`; an error records `lastError` and returns to `QUEUED` until the final attempt marks `FAILED`. Success clears the error and marks `SUCCEEDED`. Terminal rows are not replayed. Completed Redis entries are removed; failed entries are retained up to one day / 1,000 jobs to support terminal failure reconciliation. The database retains the lifecycle record.
+
+If the initial Redis add fails, the database row remains `QUEUED` without a queue ID; repeating the same enqueue repairs that gap. This is not a transactional outbox: automatic recovery after a process crash between writes, Redis data loss, or a database outage during final status recording is outside Y2. Production recovery needs reconciliation before relying on unattended execution.
+
+`GET /ai/jobs/status` requires a session and returns only the caller's organization-scoped in-flight jobs:
+
+```json
+{
+  "jobs": [
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "jobType": "RECOMMENDATIONS",
+      "status": "QUEUED"
+    }
+  ]
+}
+```
+
+Members see only their own jobs. Coaches and organization admins also see organization-level `PROGRAM_INSIGHT` jobs, never another member's personal jobs. Platform admins without an organization receive 403. Payloads and error details are not exposed. Terminal jobs disappear from this endpoint; feature result/error UX belongs to the feature endpoints rather than this in-flight indicator.
+
+## Verification
+
+`npm test --workspace=api -- --runInBand ai-coaching config/env` covers provider output validation, shared frequencies, privacy boundaries, deduplication, enqueue repair, registry behavior, lifecycle transitions, and environment settings. `npm run test:e2e --workspace=api -- --runInBand ai-coaching.e2e-spec` uses real PostgreSQL/Redis to verify concurrent deduplication, three automatic attempts, authentication, and tenant/user/role isolation. Its queue prefix is unique per run, so a running development worker cannot consume its jobs. Automated tests use the stub and never require a local model.
