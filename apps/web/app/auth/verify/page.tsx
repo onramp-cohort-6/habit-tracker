@@ -7,6 +7,7 @@ import { Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError } from '@/lib/api';
 import { CadenceLogo } from '@/components/brand/cadence-logo';
+import { homeRouteFor } from '@/lib/navigation';
 
 type VerifyStatus = 'loading' | 'success' | 'error';
 
@@ -33,12 +34,12 @@ function VerifyContent() {
 
     const verify = async () => {
       try {
-        await verifyMagicLink({ token });
+        const { user } = await verifyMagicLink({ token });
         setStatus('success');
         toast.success('Successfully logged in!');
         // Small delay to show success state before redirecting
         setTimeout(() => {
-          router.replace('/today');
+          router.replace(homeRouteFor(user.role));
         }, 1000);
       } catch (error) {
         setStatus('error');

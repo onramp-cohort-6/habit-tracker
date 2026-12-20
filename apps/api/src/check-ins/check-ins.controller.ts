@@ -21,10 +21,12 @@ import {
   type HistoryResponse,
   type IsoDateString,
 } from '@repo/contracts';
-import { CurrentUser } from '../auth/decorators';
+import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/pipes';
 import { CheckInsService } from './check-ins.service';
 
+// Raw check-ins and history are member data: coaches and admins only see aggregates (Docs/02)
+@Roles('MEMBER')
 @Controller()
 export class CheckInsController {
   constructor(private readonly checkInsService: CheckInsService) {}

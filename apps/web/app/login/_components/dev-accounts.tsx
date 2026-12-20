@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import type { DevAccountResponse } from '@repo/contracts';
 import { useDevLogin } from '@/hooks/use-dev-login';
 import { ApiError } from '@/lib/api';
+import { homeRouteFor } from '@/lib/navigation';
 
 const ROLE_LABELS: Record<DevAccountResponse['role'], string> = {
   SUPER_ADMIN: 'Super admin',
@@ -43,7 +44,7 @@ export function DevAccounts() {
     setPendingEmail(email);
     try {
       await signInAs({ email });
-      router.replace(role === 'SUPER_ADMIN' ? '/organizations' : '/today');
+      router.replace(homeRouteFor(role));
     } catch (error) {
       toast.error(
         error instanceof ApiError ? error.message : 'Could not sign in.',

@@ -72,21 +72,46 @@ export class CheckInsService {
       throw new BadRequestException('Cannot view check-ins for a future date');
     }
 
-    const habitRows = await this.prisma.habit.findMany({
-      where: {
-        organizationId,
-        userId: user.id,
-        isArchived: false,
-      },
-      include: {
-        lifeArea: { select: HABIT_LIFE_AREA_SELECT },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
+    const { scheduledRows, checkInRows } = await this.prisma.withTenantContext(
+      user,
+      async (tx) => {
+        const habitRows = await tx.habit.findMany({
+          where: {
+            organizationId,
+            userId: user.id,
+            isArchived: false,
+          },
+          include: {
+            lifeArea: { select: HABIT_LIFE_AREA_SELECT },
+          },
+          orderBy: { createdAt: 'asc' },
+        });
 
-    // Omit createdAtDate so users can backfill past scheduled days for active habits
-    const scheduledRows = habitRows.filter((row) =>
-      isScheduledOn(toAnalyticsHabit(row), targetDate),
+        // Omit createdAtDate so users can backfill past scheduled days for active habits
+        const scheduledRows = habitRows.filter((row) =>
+          isScheduledOn(toAnalyticsHabit(row), targetDate),
+        );
+        if (scheduledRows.length === 0) {
+          return { scheduledRows, checkInRows: [] };
+        }
+
+        const checkInRows = await tx.habitCheckIn.findMany({
+          where: {
+            organizationId,
+            userId: user.id,
+            habitId: { in: scheduledRows.map((row) => row.id) },
+            checkInDate: { lte: toUtcMidnight(today) },
+          },
+          select: {
+            id: true,
+            habitId: true,
+            checkInDate: true,
+            status: true,
+            note: true,
+          },
+        });
+        return { scheduledRows, checkInRows };
+      },
     );
 
     if (scheduledRows.length === 0) {
@@ -97,23 +122,6 @@ export class CheckInsService {
         groups: [],
       };
     }
-
-    const habitIds = scheduledRows.map((row) => row.id);
-    const checkInRows = await this.prisma.habitCheckIn.findMany({
-      where: {
-        organizationId,
-        userId: user.id,
-        habitId: { in: habitIds },
-        checkInDate: { lte: toUtcMidnight(today) },
-      },
-      select: {
-        id: true,
-        habitId: true,
-        checkInDate: true,
-        status: true,
-        note: true,
-      },
-    });
 
     const analyticsCheckIns: AnalyticsCheckIn[] = checkInRows.map((c) => ({
       habitId: c.habitId,
@@ -209,37 +217,65 @@ export class CheckInsService {
       );
     }
 
-    const habit = await this.prisma.habit.findFirst({
-      where: {
-        id: habitId,
-        organizationId,
-        userId: user.id,
-      },
-      select: { id: true, isArchived: true },
-    });
-
-    if (!habit) {
-      throw new NotFoundException('Habit not found');
-    }
-
-    if (habit.isArchived) {
-      throw new BadRequestException(
-        'Cannot record check-ins on an archived habit',
-      );
-    }
-
-    const checkInDate = toUtcMidnight(date);
-
-    if (input.status === null) {
-      await this.prisma.habitCheckIn.deleteMany({
+    const saved = await this.prisma.withTenantContext(user, async (tx) => {
+      const habit = await tx.habit.findFirst({
         where: {
+          id: habitId,
           organizationId,
           userId: user.id,
+        },
+        select: { id: true, isArchived: true },
+      });
+
+      if (!habit) {
+        throw new NotFoundException('Habit not found');
+      }
+
+      if (habit.isArchived) {
+        throw new BadRequestException(
+          'Cannot record check-ins on an archived habit',
+        );
+      }
+
+      const checkInDate = toUtcMidnight(date);
+
+      if (input.status === null) {
+        await tx.habitCheckIn.deleteMany({
+          where: {
+            organizationId,
+            userId: user.id,
+            habitId,
+            checkInDate,
+          },
+        });
+        return null;
+      }
+
+      return tx.habitCheckIn.upsert({
+        where: {
+          habitId_checkInDate: {
+            habitId,
+            checkInDate,
+          },
+        },
+        create: {
+          organizationId,
           habitId,
+          userId: user.id,
           checkInDate,
+          status: input.status,
+          note: input.note ?? null,
+        },
+        update: {
+          status: input.status,
+          ...(input.note !== undefined ? { note: input.note } : {}),
         },
       });
-      await this.notifyCheckInChanged(user, habitId);
+    });
+
+    await this.notifyCheckInChanged(user, habitId);
+
+    if (saved === null) {
       return {
         id: null,
         habitId,
@@ -251,31 +287,8 @@ export class CheckInsService {
       };
     }
 
-    const saved = await this.prisma.habitCheckIn.upsert({
-      where: {
-        habitId_checkInDate: {
-          habitId,
-          checkInDate,
-        },
-      },
-      create: {
-        organizationId,
-        habitId,
-        userId: user.id,
-        checkInDate,
-        status: input.status,
-        note: input.note ?? null,
-      },
-      update: {
-        status: input.status,
-        ...(input.note !== undefined ? { note: input.note } : {}),
-      },
-    });
-
-    await this.notifyCheckInChanged(user, habitId);
-
     this.logger.log(
-      `Check-in ${input.status} recorded for habit ${habitId} on ${date}`,
+      `Check-in ${saved.status} recorded for habit ${habitId} on ${date}`,
     );
 
     return {
@@ -295,35 +308,41 @@ export class CheckInsService {
   ): Promise<HistoryResponse> {
     const organizationId = requireOrganizationId(user);
 
-    const habitRows = await this.prisma.habit.findMany({
-      where: {
-        organizationId,
-        userId: user.id,
-      },
-      select: {
-        id: true,
-        lifeAreaId: true,
-        isArchived: true,
-        frequencyType: true,
-        frequencyConfig: true,
-      },
-    });
+    const { habitRows, checkInRows } = await this.prisma.withTenantContext(
+      user,
+      async (tx) => {
+        const habitRows = await tx.habit.findMany({
+          where: {
+            organizationId,
+            userId: user.id,
+          },
+          select: {
+            id: true,
+            lifeAreaId: true,
+            isArchived: true,
+            frequencyType: true,
+            frequencyConfig: true,
+          },
+        });
 
-    const checkInRows = await this.prisma.habitCheckIn.findMany({
-      where: {
-        organizationId,
-        userId: user.id,
-        checkInDate: {
-          gte: toUtcMidnight(query.from),
-          lte: toUtcMidnight(query.to),
-        },
+        const checkInRows = await tx.habitCheckIn.findMany({
+          where: {
+            organizationId,
+            userId: user.id,
+            checkInDate: {
+              gte: toUtcMidnight(query.from),
+              lte: toUtcMidnight(query.to),
+            },
+          },
+          select: {
+            habitId: true,
+            checkInDate: true,
+            status: true,
+          },
+        });
+        return { habitRows, checkInRows };
       },
-      select: {
-        habitId: true,
-        checkInDate: true,
-        status: true,
-      },
-    });
+    );
 
     const analyticsHabits = habitRows.map(toAnalyticsHabit);
     const completedByDate = new Map<IsoDateString, number>();

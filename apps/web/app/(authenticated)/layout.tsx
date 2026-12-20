@@ -7,6 +7,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { TopNavbar } from '@/components/top-navbar';
 import { OrganizationStatusGate } from '@/components/organization-status-gate';
 import { HabitModalProvider } from '@/components/habits/habit-modal-context';
+import { RoleRouteGuard } from '@/components/role-route-guard';
 import { isRouteActive } from '@/lib/navigation';
 
 // These pages render their own header bar and span the full content width.
@@ -42,7 +43,7 @@ export default function AuthenticatedLayout({
                 tabIndex={-1}
                 className="flex min-h-screen flex-1 flex-col bg-surface outline-none"
               >
-                {children}
+                <RoleRouteGuard>{children}</RoleRouteGuard>
               </div>
             ) : (
               <>
@@ -52,7 +53,7 @@ export default function AuthenticatedLayout({
                   tabIndex={-1}
                   className="mx-auto w-full max-w-7xl flex-1 p-4 outline-none sm:p-6 lg:p-8"
                 >
-                  {children}
+                  <RoleRouteGuard>{children}</RoleRouteGuard>
                 </div>
               </>
             )}

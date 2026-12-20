@@ -23,6 +23,13 @@ describe('HabitsService', () => {
     },
   };
 
+  // Runs the callback against the same mock, as if inside the tenant transaction
+  // (a plain function, so jest.resetAllMocks() keeps it working)
+  const runInTenantContext = (
+    _user: unknown,
+    fn: (tx: typeof prisma) => unknown,
+  ) => fn(prisma);
+
   const caller = {
     id: '11111111-1111-4111-8111-111111111111',
     email: 'member@cadence.dev',
@@ -62,7 +69,13 @@ describe('HabitsService', () => {
     jest.resetAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [HabitsService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        HabitsService,
+        {
+          provide: PrismaService,
+          useValue: { ...prisma, withTenantContext: runInTenantContext },
+        },
+      ],
     }).compile();
 
     service = module.get(HabitsService);

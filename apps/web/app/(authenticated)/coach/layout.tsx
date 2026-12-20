@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BarChart3, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
 import { useUser } from '@/hooks/use-auth';
+import { homeRouteFor } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 
 const COACH_CONSOLE_ROLES = new Set(['ORG_ADMIN', 'COACH']);
@@ -19,7 +20,7 @@ const COACH_NAVIGATION: readonly {
   { title: 'Team Invites', href: '/coach/invites', icon: UserPlus },
 ];
 
-/** The coach console is for ORG_ADMIN and COACH only; members go to Today. */
+/** The coach console is for ORG_ADMIN and COACH only; others go to their home. */
 export default function CoachLayout({ children }: { children: ReactNode }) {
   const { user, isLoading } = useUser();
   const router = useRouter();
@@ -28,7 +29,7 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isLoading && user && !isAllowed) {
-      router.replace('/today');
+      router.replace(homeRouteFor(user.role));
     }
   }, [isAllowed, isLoading, router, user]);
 
