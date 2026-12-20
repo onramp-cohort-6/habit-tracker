@@ -26,5 +26,6 @@ export function toUserResponse(user: UserWithOrganization): UserResponse {
     organization: user.organization,
     isConfirmed: user.isConfirmed,
     onboardingCompleted: user.onboardingCompleted,
+    timezone: user.timezone,
   };
 }

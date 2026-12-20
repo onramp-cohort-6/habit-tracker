@@ -4,6 +4,8 @@ export interface LifeAreaStyle {
   label: string;
   dot: string;
   dotClass: string;
+  border?: string;
+  ring?: string;
   pill: string;
   containerClass: string;
   textClass: string;
@@ -18,6 +20,8 @@ export const LIFE_AREA_STYLES = [
     label: 'Career',
     dot: 'bg-career',
     dotClass: 'bg-career',
+    border: 'border-career',
+    ring: 'ring-career',
     pill: 'bg-career-container text-on-career-container',
     containerClass: 'bg-career-container',
     textClass: 'text-on-career-container',
@@ -30,6 +34,8 @@ export const LIFE_AREA_STYLES = [
     label: 'Health',
     dot: 'bg-health',
     dotClass: 'bg-health',
+    border: 'border-health',
+    ring: 'ring-health',
     pill: 'bg-health-container text-on-health-container',
     containerClass: 'bg-health-container',
     textClass: 'text-on-health-container',
@@ -42,6 +48,8 @@ export const LIFE_AREA_STYLES = [
     label: 'Social',
     dot: 'bg-social',
     dotClass: 'bg-social',
+    border: 'border-social',
+    ring: 'ring-social',
     pill: 'bg-social-container text-on-social-container',
     containerClass: 'bg-social-container',
     textClass: 'text-on-social-container',
@@ -54,6 +62,8 @@ export const LIFE_AREA_STYLES = [
     label: 'Learning',
     dot: 'bg-learning',
     dotClass: 'bg-learning',
+    border: 'border-learning',
+    ring: 'ring-learning',
     pill: 'bg-learning-container text-on-learning-container',
     containerClass: 'bg-learning-container',
     textClass: 'text-on-learning-container',

@@ -1,29 +1,32 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import type { LucideIcon } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Building2,
-  CheckCircle2,
-  LayoutDashboard,
-  ListChecks,
+  ChevronsUpDown,
   LogOut,
-  PanelLeft,
   Settings,
-  ShieldCheck,
-  Sparkles,
   UserRound,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { CadenceLogo } from '@/components/brand/cadence-logo';
 import { useAuth, useUser } from '@/hooks/use-auth';
-import { cn } from '@/lib/utils';
+import { APP_NAVIGATION, isRouteActive } from '@/lib/navigation';
+import { ApiError } from '@/lib/api';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupContent,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -31,246 +34,154 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 
-interface NavItem {
-  title: string;
-  url: string;
-  icon: LucideIcon;
-  disabled?: boolean;
-}
-
-const memberNavItems: NavItem[] = [
-  {
-    title: 'Today',
-    url: '/today',
-    icon: CheckCircle2,
-  },
-  {
-    title: 'Dashboard',
-    url: '/dashboard',
-    icon: LayoutDashboard,
-  },
-  {
-    title: 'Habits',
-    url: '/habits',
-    icon: ListChecks,
-  },
-  {
-    title: 'AI Suggestions',
-    url: '/suggestions',
-    icon: Sparkles,
-    disabled: true,
-  },
-  {
-    title: 'Profile & Privacy',
-    url: '/settings',
-    icon: Settings,
-  },
-];
-
-const superAdminNavItems: NavItem[] = [
-  {
-    title: 'Organizations',
-    url: '/organizations',
-    icon: Building2,
-  },
-  {
-    title: 'Settings',
-    url: '/settings',
-    icon: Settings,
-  },
-];
-
-function getInitials(name?: string | null, email?: string) {
-  if (name) {
-    const parts = name.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2 && parts[0] && parts[1]) {
-      return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
-    }
-    return name.charAt(0).toUpperCase();
-  }
-  return email?.charAt(0).toUpperCase() || 'U';
-}
-
 export function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user } = useUser();
   const { logout } = useAuth();
-  const { user } = useUser({ redirectOnUnauthenticated: false });
-  const { toggleSidebar, state } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const navItems = APP_NAVIGATION.filter(
+    (item) => user && item.roles.includes(user.role),
+  );
+  const workspace =
+    user?.role === 'SUPER_ADMIN'
+      ? 'Platform Administration'
+      : user?.organization?.type === 'PERSONAL'
+        ? 'Personal Workspace'
+        : user?.organization?.name;
+  const initials = user?.name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+  const closeMobile = () => setOpenMobile(false);
 
-  const collapsed = state === 'collapsed';
-  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
-  const canOpenCoachConsole =
-    user?.role === 'ORG_ADMIN' || user?.role === 'COACH';
-  const mainNavItems = isSuperAdmin ? superAdminNavItems : memberNavItems;
-
-  const workspaceLabel = isSuperAdmin
-    ? 'Platform Admin'
-    : user?.organization?.type === 'PERSONAL'
-      ? 'Personal Workspace'
-      : user?.organization?.name || 'Workspace';
-
-  const browserTimezone =
-    typeof Intl !== 'undefined'
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone
-      : 'UTC';
-
-  const isActive = (url: string) => {
-    if (url === '/dashboard' || url === '/today' || url === '/habits') {
-      return pathname === url;
+  async function signOut() {
+    try {
+      await logout();
+      router.replace('/login');
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Could not sign out. Please try again.',
+      );
     }
-    return pathname.startsWith(url);
-  };
+  }
 
   return (
-    <Sidebar
-      collapsible="icon"
-      className="border-r border-outline-variant bg-surface-container-lowest"
-    >
-      <SidebarHeader className="gap-3 px-4 pt-5 pb-3">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <Link
-            href={isSuperAdmin ? '/organizations' : '/today'}
-            className="flex items-center gap-2.5 overflow-hidden"
-          >
-            <CadenceLogo size={24} />
-            {!collapsed && (
-              <span className="font-headline text-headline-md whitespace-nowrap text-on-surface">
-                Cadence
-              </span>
-            )}
-          </Link>
-          {!collapsed && (
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
-              className="shrink-0 cursor-pointer rounded p-1 text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface"
-            >
-              <PanelLeft className="h-[18px] w-[18px]" aria-hidden />
-            </button>
-          )}
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="gap-5 p-4 group-data-[collapsible=icon]:p-2">
+        <Link
+          href={user?.role === 'SUPER_ADMIN' ? '/organizations' : '/today'}
+          aria-label="Cadence home"
+          onClick={closeMobile}
+          className="flex h-8 items-center gap-2.5"
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center">
+            <CadenceLogo />
+          </span>
+          <span className="text-lg font-bold tracking-tight group-data-[collapsible=icon]:hidden">
+            Cadence
+          </span>
+        </Link>
+        <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+          <Building2 className="size-4 shrink-0" aria-hidden />
+          <span className="truncate" title={workspace}>
+            {workspace ?? 'Loading workspace…'}
+          </span>
         </div>
-        {!collapsed && (
-          <div className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-low px-2.5 py-1">
-            <UserRound
-              className="h-3.5 w-3.5 shrink-0 text-on-secondary-container"
-              aria-hidden
-            />
-            <span className="truncate font-body text-label-sm text-on-secondary-container">
-              {workspaceLabel}
-            </span>
-          </div>
-        )}
       </SidebarHeader>
 
-      <SidebarContent className="overflow-x-hidden px-3 pt-2">
-        <SidebarGroup className="p-0">
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-1">
-              {mainNavItems.map((item) => {
-                const active = !item.disabled && isActive(item.url);
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton
-                      asChild={!item.disabled}
-                      isActive={active}
-                      disabled={item.disabled}
-                      tooltip={item.title}
-                      className={cn(
-                        'h-10 gap-3 rounded px-3 font-body transition-colors duration-state-change',
-                        item.disabled && 'cursor-not-allowed opacity-60',
-                        active
-                          ? 'bg-surface-container-low text-label-lg font-semibold text-on-surface hover:bg-surface-container-low hover:text-on-surface'
-                          : 'text-body-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface',
-                      )}
-                    >
-                      {item.disabled ? (
-                        <div className="flex w-full items-center gap-3">
-                          <item.icon
-                            className="h-[19px] w-[19px] shrink-0 text-on-surface-variant"
-                            aria-hidden
-                          />
-                          {!collapsed && (
-                            <>
-                              <span className="whitespace-nowrap">
-                                {item.title}
-                              </span>
-                              <span className="ml-auto rounded bg-surface-container-low px-1.5 py-0.5 text-[10px] leading-4 font-semibold text-on-surface-variant">
-                                Soon
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      ) : (
-                        <Link href={item.url}>
-                          <item.icon
-                            className="h-[19px] w-[19px] shrink-0"
-                            aria-hidden
-                          />
-                          <span className="whitespace-nowrap">
-                            {item.title}
-                          </span>
-                        </Link>
-                      )}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-
-              {canOpenCoachConsole && (
-                <SidebarMenuItem>
+      <SidebarContent>
+        <SidebarGroup>
+          <nav aria-label="Main navigation">
+            <SidebarMenu>
+              {navItems.map((item) => (
+                <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
                     asChild
-                    tooltip="Coach Console"
-                    className="mt-2 h-10 gap-3 rounded bg-primary-container/50 px-3 font-body text-label-lg text-on-primary-container transition-colors hover:bg-primary-container hover:text-on-primary-container"
+                    isActive={isRouteActive(pathname, item.href)}
+                    tooltip={item.title}
+                    className="h-10 gap-3 rounded-lg text-muted-foreground data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground"
                   >
-                    <Link href="/coach/invites">
-                      <ShieldCheck
-                        className="h-[19px] w-[19px] shrink-0"
-                        aria-hidden
-                      />
-                      <span className="whitespace-nowrap">Coach Console</span>
+                    <Link
+                      href={item.href}
+                      aria-current={
+                        isRouteActive(pathname, item.href) ? 'page' : undefined
+                      }
+                      onClick={closeMobile}
+                    >
+                      <item.icon aria-hidden />
+                      <span>{item.title}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              )}
+              ))}
             </SidebarMenu>
-          </SidebarGroupContent>
+          </nav>
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-outline-variant p-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container">
-              <span className="font-body text-label-sm">
-                {getInitials(user?.name, user?.email)}
-              </span>
-            </div>
-            {!collapsed && (
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate font-body text-label-lg text-on-surface">
-                  {user?.name || user?.email?.split('@')[0] || 'User'}
-                </span>
-                <span className="truncate font-mono text-label-sm tabular-nums text-on-surface-variant">
-                  {browserTimezone}
-                </span>
-              </div>
-            )}
-          </div>
-          {!collapsed && (
-            <button
-              type="button"
-              onClick={() => logout()}
-              title="Sign out"
-              aria-label="Sign out"
-              className="shrink-0 cursor-pointer rounded p-1.5 text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface"
-            >
-              <LogOut className="h-[17px] w-[17px]" aria-hidden />
-            </button>
-          )}
-        </div>
+      <SidebarFooter className="border-t p-2">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton
+                  size="lg"
+                  tooltip="Account menu"
+                  aria-label="Account menu"
+                >
+                  <Avatar className="size-8 shrink-0">
+                    <AvatarFallback className="bg-primary-100 text-xs font-semibold text-on-primary-container">
+                      {initials || 'U'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left group-data-[collapsible=icon]:hidden">
+                    <span className="truncate text-sm font-medium">
+                      {user?.name ?? 'Your account'}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {user?.timezone ?? 'Loading timezone…'}
+                    </span>
+                  </span>
+                  <ChevronsUpDown
+                    className="ml-auto group-data-[collapsible=icon]:hidden"
+                    aria-hidden
+                  />
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side={isMobile ? 'bottom' : 'right'}
+                align="end"
+                className="w-56"
+              >
+                {user?.role !== 'SUPER_ADMIN' && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/profile" onClick={closeMobile}>
+                      <UserRound aria-hidden />
+                      Profile & Privacy
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem asChild>
+                  <Link href="/settings" onClick={closeMobile}>
+                    <Settings aria-hidden />
+                    Settings
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={signOut}>
+                  <LogOut aria-hidden />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
   );

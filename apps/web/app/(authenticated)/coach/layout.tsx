@@ -2,8 +2,9 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useUser } from '@/hooks/use-auth';
-import { CoachConsoleShell } from '@/components/coach/coach-console-shell';
+import { buttonVariants } from '@/components/ui/button';
 
 const COACH_CONSOLE_ROLES = new Set(['ORG_ADMIN', 'COACH']);
 
@@ -20,6 +21,22 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
   }, [isAllowed, isLoading, router, user]);
 
   return isAllowed ? (
-    <CoachConsoleShell user={user}>{children}</CoachConsoleShell>
+    <div className="space-y-6">
+      <nav aria-label="Coach navigation" className="flex flex-wrap gap-2">
+        <Link
+          href="/coach"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          Program Overview
+        </Link>
+        <Link
+          href="/coach/invites"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          Team Invites
+        </Link>
+      </nav>
+      {children}
+    </div>
   ) : null;
 }
