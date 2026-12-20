@@ -71,6 +71,8 @@ export function isRouteActive(pathname: string, href: string) {
 export function getPageTitle(pathname: string) {
   if (pathname === '/onboarding') return 'Welcome to Cadence';
   if (pathname === '/settings') return 'Settings';
+  if (pathname === '/coach') return 'Program Overview';
+  if (pathname === '/coach/insights') return 'Program Insights';
   if (pathname === '/coach/invites') return 'Team Invites';
   return (
     APP_NAVIGATION.find((item) => isRouteActive(pathname, item.href))?.title ??
