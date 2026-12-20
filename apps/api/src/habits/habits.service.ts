@@ -71,32 +71,39 @@ export class HabitsService {
       ...(query.q ? { title: { contains: query.q, mode: 'insensitive' } } : {}),
     };
 
-    const rows = await this.prisma.habit.findMany({
-      where,
-      include: {
-        lifeArea: { select: HABIT_LIFE_AREA_SELECT },
+    const { rows, checkInRows } = await this.prisma.withTenantContext(
+      user,
+      async (tx) => {
+        const rows = await tx.habit.findMany({
+          where,
+          include: {
+            lifeArea: { select: HABIT_LIFE_AREA_SELECT },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (rows.length === 0) {
+          return { rows, checkInRows: [] };
+        }
+        const checkInRows = await tx.habitCheckIn.findMany({
+          where: {
+            organizationId,
+            userId: user.id,
+            habitId: { in: rows.map((row) => row.id) },
+            status: 'COMPLETED',
+          },
+          select: {
+            habitId: true,
+            checkInDate: true,
+            status: true,
+          },
+        });
+        return { rows, checkInRows };
       },
-      orderBy: { createdAt: 'desc' },
-    });
+    );
 
     if (rows.length === 0) {
       return { habits: [], total: 0 };
     }
-
-    const habitIds = rows.map((row) => row.id);
-    const checkInRows = await this.prisma.habitCheckIn.findMany({
-      where: {
-        organizationId,
-        userId: user.id,
-        habitId: { in: habitIds },
-        status: 'COMPLETED',
-      },
-      select: {
-        habitId: true,
-        checkInDate: true,
-        status: true,
-      },
-    });
 
     const analyticsCheckIns: AnalyticsCheckIn[] = checkInRows.map((c) => ({
       habitId: c.habitId,
@@ -179,11 +186,13 @@ export class HabitsService {
 
   async create(user: User, input: HabitCreateRequest): Promise<HabitResponse> {
     const organizationId = requireOrganizationId(user);
-    return this.createHabit(this.prisma, {
-      ...input,
-      organizationId,
-      userId: user.id,
-    });
+    return this.prisma.withTenantContext(user, (tx) =>
+      this.createHabit(tx, {
+        ...input,
+        organizationId,
+        userId: user.id,
+      }),
+    );
   }
 
   async update(
@@ -193,47 +202,49 @@ export class HabitsService {
   ): Promise<HabitResponse> {
     const organizationId = requireOrganizationId(user);
 
-    const existing = await this.prisma.habit.findFirst({
-      where: {
-        id: habitId,
-        organizationId,
-        userId: user.id,
-      },
-      select: { id: true },
-    });
+    const updated = await this.prisma.withTenantContext(user, async (tx) => {
+      const existing = await tx.habit.findFirst({
+        where: {
+          id: habitId,
+          organizationId,
+          userId: user.id,
+        },
+        select: { id: true },
+      });
 
-    if (!existing) {
-      throw new NotFoundException('Habit not found');
-    }
+      if (!existing) {
+        throw new NotFoundException('Habit not found');
+      }
 
-    const area = await this.prisma.lifeArea.findFirst({
-      where: {
-        id: input.lifeAreaId,
-        organizationId,
-        isArchived: false,
-        OR: [{ userId: null }, { userId: user.id }],
-      },
-      select: { id: true },
-    });
+      const area = await tx.lifeArea.findFirst({
+        where: {
+          id: input.lifeAreaId,
+          organizationId,
+          isArchived: false,
+          OR: [{ userId: null }, { userId: user.id }],
+        },
+        select: { id: true },
+      });
 
-    if (!area) {
-      throw new BadRequestException(
-        'Life area not found or not accessible in your organization',
-      );
-    }
+      if (!area) {
+        throw new BadRequestException(
+          'Life area not found or not accessible in your organization',
+        );
+      }
 
-    const updated = await this.prisma.habit.update({
-      where: { id: habitId },
-      data: {
-        lifeAreaId: input.lifeAreaId,
-        title: input.title,
-        notes: input.notes ?? null,
-        frequencyType: input.frequencyType,
-        frequencyConfig: toFrequencyConfigJson(input),
-      },
-      include: {
-        lifeArea: { select: HABIT_LIFE_AREA_SELECT },
-      },
+      return tx.habit.update({
+        where: { id: habitId },
+        data: {
+          lifeAreaId: input.lifeAreaId,
+          title: input.title,
+          notes: input.notes ?? null,
+          frequencyType: input.frequencyType,
+          frequencyConfig: toFrequencyConfigJson(input),
+        },
+        include: {
+          lifeArea: { select: HABIT_LIFE_AREA_SELECT },
+        },
+      });
     });
 
     this.logger.log(`Updated habit ${updated.id} for user ${user.id}`);
@@ -248,25 +259,27 @@ export class HabitsService {
   ): Promise<HabitResponse> {
     const organizationId = requireOrganizationId(user);
 
-    const existing = await this.prisma.habit.findFirst({
-      where: {
-        id: habitId,
-        organizationId,
-        userId: user.id,
-      },
-      select: { id: true },
-    });
+    const updated = await this.prisma.withTenantContext(user, async (tx) => {
+      const existing = await tx.habit.findFirst({
+        where: {
+          id: habitId,
+          organizationId,
+          userId: user.id,
+        },
+        select: { id: true },
+      });
 
-    if (!existing) {
-      throw new NotFoundException('Habit not found');
-    }
+      if (!existing) {
+        throw new NotFoundException('Habit not found');
+      }
 
-    const updated = await this.prisma.habit.update({
-      where: { id: habitId },
-      data: { isArchived: input.isArchived },
-      include: {
-        lifeArea: { select: HABIT_LIFE_AREA_SELECT },
-      },
+      return tx.habit.update({
+        where: { id: habitId },
+        data: { isArchived: input.isArchived },
+        include: {
+          lifeArea: { select: HABIT_LIFE_AREA_SELECT },
+        },
+      });
     });
 
     this.logger.log(

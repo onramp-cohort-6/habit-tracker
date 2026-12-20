@@ -18,31 +18,34 @@ type NavItem = {
 };
 
 const WORKSPACE_ROLES = ['MEMBER', 'COACH', 'ORG_ADMIN'] as const;
+// Habits and check-ins belong to members only: coaches and admins see
+// anonymised aggregates in the Coach Console instead (Docs/02, OHT-15)
+const MEMBER_ROLES = ['MEMBER'] as const;
 
 export const APP_NAVIGATION: readonly NavItem[] = [
   {
     title: 'Today',
     href: '/today',
     icon: CalendarCheck,
-    roles: WORKSPACE_ROLES,
+    roles: MEMBER_ROLES,
   },
   {
     title: 'Dashboard',
     href: '/dashboard',
     icon: LayoutDashboard,
-    roles: WORKSPACE_ROLES,
+    roles: MEMBER_ROLES,
   },
   {
     title: 'Habits',
     href: '/habits',
     icon: ListChecks,
-    roles: WORKSPACE_ROLES,
+    roles: MEMBER_ROLES,
   },
   {
     title: 'AI Suggestions',
     href: '/suggestions',
     icon: Sparkles,
-    roles: WORKSPACE_ROLES,
+    roles: MEMBER_ROLES,
   },
   {
     title: 'Profile & Privacy',
@@ -66,6 +69,21 @@ export const APP_NAVIGATION: readonly NavItem[] = [
 
 export function isRouteActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Where each role lands after sign-in or when it opens a page it can't use. */
+export function homeRouteFor(role: UserRole) {
+  if (role === 'SUPER_ADMIN') return '/organizations';
+  if (role === 'COACH' || role === 'ORG_ADMIN') return '/coach';
+  return '/today';
+}
+
+/** False when `pathname` is a nav section that `role` may not open. */
+export function canOpenRoute(role: UserRole, pathname: string) {
+  const section = APP_NAVIGATION.find((item) =>
+    isRouteActive(pathname, item.href),
+  );
+  return !section || section.roles.includes(role);
 }
 
 export function getPageTitle(pathname: string) {

@@ -22,10 +22,12 @@ import {
   type HabitResponse,
   type HabitUpdateRequest,
 } from '@repo/contracts';
-import { CurrentUser } from '../auth/decorators';
+import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/pipes';
 import { HabitsService } from './habits.service';
 
+// Raw habits are member data: coaches and admins only see aggregates (Docs/02)
+@Roles('MEMBER')
 @Controller('habits')
 export class HabitsController {
   constructor(private readonly habitsService: HabitsService) {}

@@ -43,7 +43,8 @@ export function TopNavbar() {
           </p>
         </div>
       </div>
-      {user && user.role !== 'SUPER_ADMIN' && (
+      {/* Only members own habits (Docs/02) */}
+      {user?.role === 'MEMBER' && (
         <Button className="rounded-lg" onClick={openCreateModal}>
           <Plus aria-hidden />
           New Habit

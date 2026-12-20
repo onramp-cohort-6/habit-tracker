@@ -12,7 +12,7 @@ import {
 import { toast } from 'sonner';
 import { CadenceLogo } from '@/components/brand/cadence-logo';
 import { useAuth, useUser } from '@/hooks/use-auth';
-import { APP_NAVIGATION, isRouteActive } from '@/lib/navigation';
+import { APP_NAVIGATION, homeRouteFor, isRouteActive } from '@/lib/navigation';
 import { ApiError } from '@/lib/api';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
@@ -75,7 +75,7 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader className="gap-5 p-4 group-data-[collapsible=icon]:p-2">
         <Link
-          href={user?.role === 'SUPER_ADMIN' ? '/organizations' : '/today'}
+          href={user ? homeRouteFor(user.role) : '/today'}
           aria-label="Cadence home"
           onClick={closeMobile}
           className="flex h-8 items-center gap-2.5"
