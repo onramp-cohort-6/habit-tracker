@@ -34,7 +34,39 @@ npm run dev     # starts Next.js web (:3000) + NestJS API (:3001) + Mailpit (:80
 - **API**: <http://localhost:3001>
 - **Mailpit (dev emails & magic links)**: <http://localhost:8025>
 
-AI defaults to a deterministic stub. To use an existing native Ollama installation, run `npm run ai:setup` and restart development. `npm run ai:setup -- --docker` provisions an optional separate runtime on port 11435. See [AI setup and handler integration](./Docs/05-ai-ollama-architecture.md#local-setup) for model, environment, and teammate handoff details.
+## Local AI (Optional)
+
+`npm run setup` starts only the core services; it does not start Ollama or download models. Development and CI use `AI_PROVIDER=stub` by default.
+
+For native Ollama, start the Ollama application, then run:
+
+```bash
+npm run ai:setup -- --check  # optional: verify without changing configuration
+npm run ai:setup            # reuse/pull the configured model and enable AI_PROVIDER=ollama
+npm run dev
+```
+
+The default model is `qwen3.5:4b`; existing installations reuse it. For Docker instead, `npm run ai:setup -- --docker` starts the optional `ai` profile, prepares the model, and configures the API.
+
+The equivalent manual Docker workflow, using the ticket's `qwen2.5:7b` example, is:
+
+```bash
+docker compose --profile ai up -d
+docker compose exec ollama ollama pull qwen2.5:7b
+```
+
+For native Ollama, the model download command is `ollama pull qwen2.5:7b`. Select that model in `apps/api/.env` if using it:
+
+```dotenv
+AI_PROVIDER=ollama
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=qwen2.5:7b
+OLLAMA_TIMEOUT_MS=60000
+```
+
+Restart development after changing settings. Docker binds to **127.0.0.1:11434** by default. If native Ollama already occupies that port, reuse native Ollama or set `OLLAMA_PORT=11435` before Docker setup; the setup command then sets the matching API URL. Docker has its own persistent model volume and may download several GB. Generation uses the configured local runtime; no paid API or embedding model is required.
+
+See [AI setup, prompt builder, and handler integration](./Docs/05-ai-ollama-architecture.md#local-setup) for details, including the PowerShell port override.
 
 ## Documentation
 

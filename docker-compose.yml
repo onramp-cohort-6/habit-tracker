@@ -43,12 +43,12 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: 1
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
 
-  # Optional CPU-compatible runtime; native Ollama can keep using port 11434.
+  # Optional CPU-compatible runtime. Use OLLAMA_PORT=11435 alongside native Ollama.
   ollama:
     image: ollama/ollama:latest
     profiles: ["ai"]
     ports:
-      - "127.0.0.1:11435:11434"
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
     volumes:
       - ollama_data:/root/.ollama
     healthcheck:

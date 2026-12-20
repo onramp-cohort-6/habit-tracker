@@ -19,12 +19,28 @@ const {
   lifeAreaListResponseSchema,
   lifeAreaResponseSchema,
   memberDashboardResponseSchema,
+  recommendationSetSchema,
 } = require('../dist/index.js');
 
 const UUID_1 = '11111111-1111-4111-8111-111111111111';
 const UUID_2 = '22222222-2222-4222-8222-222222222222';
 const UUID_3 = '33333333-3333-4333-8333-333333333333';
 const UUID_4 = '44444444-4444-4444-8444-444444444444';
+
+describe('recommendationSetSchema', () => {
+  it('declares all four areas as required properties for Ollama structured generation', () => {
+    const schema = z.toJSONSchema(recommendationSetSchema);
+    const areas = schema.properties.recommendations;
+    const keys = ['career', 'health', 'social', 'learning'];
+    assert.deepEqual(areas.required, keys);
+    assert.deepEqual(Object.keys(areas.properties), keys);
+    assert.equal(areas.additionalProperties, false);
+    for (const key of keys) {
+      assert.equal(areas.properties[key].minItems, 3);
+      assert.equal(areas.properties[key].maxItems, 5);
+    }
+  });
+});
 
 describe('isoDateStringSchema', () => {
   it('accepts valid YYYY-MM-DD dates including leap day', () => {

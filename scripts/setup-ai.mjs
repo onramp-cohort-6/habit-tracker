@@ -20,8 +20,11 @@ async function main() {
     'utf8',
   );
   const config = { ...parseEnv(source), ...process.env };
+  const port = Number(process.env.OLLAMA_PORT || 11434);
+  if (docker && (!Number.isInteger(port) || port < 1 || port > 65535))
+    throw new Error('OLLAMA_PORT must be between 1 and 65535');
   const baseUrl = docker
-    ? 'http://localhost:11435'
+    ? `http://localhost:${port}`
     : config.OLLAMA_BASE_URL || 'http://localhost:11434';
   const model = config.OLLAMA_MODEL || 'qwen3.5:4b';
   const timeout = Number(config.OLLAMA_TIMEOUT_MS || 60000);
@@ -36,7 +39,11 @@ async function main() {
     execFileSync(
       'docker',
       ['compose', '--profile', 'ai', 'up', '-d', '--wait', 'ollama'],
-      { cwd: root, stdio: 'inherit' },
+      {
+        cwd: root,
+        stdio: 'inherit',
+        env: { ...process.env, OLLAMA_PORT: String(port) },
+      },
     );
   }
   const request = async (path, body) => {
