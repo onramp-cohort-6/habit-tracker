@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  AI_PROVIDER: stub
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

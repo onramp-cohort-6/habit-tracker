@@ -1,11 +1,15 @@
 import { z } from 'zod';
-import { lifeAreaKeySchema } from '../common/life-area-key.schema';
 import { recommendationSchema } from './recommendation.schema';
 
+const areaRecommendations = z.array(recommendationSchema).min(3).max(5);
+
 export const recommendationSetSchema = z.strictObject({
-  recommendations: z.record(
-    lifeAreaKeySchema,
-    z.array(recommendationSchema).min(3).max(5),
-  ),
+  // Explicit properties let structured generation require the named life areas.
+  recommendations: z.strictObject({
+    career: areaRecommendations,
+    health: areaRecommendations,
+    social: areaRecommendations,
+    learning: areaRecommendations,
+  }),
 });
 export type RecommendationSet = z.infer<typeof recommendationSetSchema>;

@@ -81,5 +81,5 @@ The sign-in link arrives in Mailpit: http://localhost:8025
 
 AI uses the stub by default. Optional local inference:
     npm run ai:setup               # reuse native Ollama
-    npm run ai:setup -- --docker   # optional Docker runtime on port 11435
+    npm run ai:setup -- --docker   # optional Docker runtime on port 11434
 `);
