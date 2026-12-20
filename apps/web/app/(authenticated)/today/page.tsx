@@ -160,7 +160,7 @@ function TodayContent() {
       {/* Top Header Bar */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-outline-variant bg-surface-container-lowest px-8 py-4">
         <div className="flex items-center gap-4">
-          <SidebarTrigger className="md:hidden" />
+          <SidebarTrigger className="shrink-0 text-muted-foreground" />
           <h1 className="font-headline text-headline-lg text-on-surface">
             Today
           </h1>

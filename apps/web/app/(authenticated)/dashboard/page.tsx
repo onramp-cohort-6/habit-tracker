@@ -73,7 +73,7 @@ export default function DashboardPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-4 border-b border-outline-variant bg-surface-container-lowest px-8 py-4">
           <div className="flex items-center gap-3">
-            <SidebarTrigger className="md:hidden" />
+            <SidebarTrigger className="shrink-0 text-muted-foreground" />
             <h1 className="font-headline text-headline-lg text-on-surface">
               Member Dashboard
             </h1>
@@ -135,7 +135,7 @@ export default function DashboardPage() {
       {/* Top Header Bar */}
       <header className="flex items-center justify-between gap-4 border-b border-outline-variant bg-surface-container-lowest px-8 py-4">
         <div className="flex items-center gap-3">
-          <SidebarTrigger className="md:hidden" />
+          <SidebarTrigger className="shrink-0 text-muted-foreground" />
           <div className="flex flex-col gap-0.5">
             <h1 className="font-headline text-headline-lg text-on-surface">
               Member Dashboard

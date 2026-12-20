@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Plus } from 'lucide-react';
+import { useHabitModal } from '@/components/habits/habit-modal-context';
 import { useUser } from '@/hooks/use-auth';
 import { getPageTitle } from '@/lib/navigation';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 export function TopNavbar() {
   const pathname = usePathname();
   const { user } = useUser();
+  const { openCreateModal } = useHabitModal();
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -43,11 +44,9 @@ export function TopNavbar() {
         </div>
       </div>
       {user && user.role !== 'SUPER_ADMIN' && (
-        <Button asChild className="rounded-lg">
-          <Link href="/habits?new=1">
-            <Plus aria-hidden />
-            New Habit
-          </Link>
+        <Button className="rounded-lg" onClick={openCreateModal}>
+          <Plus aria-hidden />
+          New Habit
         </Button>
       )}
     </header>
