@@ -1,30 +1,33 @@
-'use client';
-
-import { usePathname } from 'next/navigation';
+import type { CSSProperties, ReactNode } from 'react';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from '@/components/app-sidebar';
 import { TopNavbar } from '@/components/top-navbar';
 import { OrganizationStatusGate } from '@/components/organization-status-gate';
 
-export default function DashboardLayout({
+export default function AuthenticatedLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
-  const pathname = usePathname();
-
-  // The coach console has its own shell (app/(authenticated)/coach/layout.tsx)
-  if (pathname.startsWith('/coach')) {
-    return <OrganizationStatusGate>{children}</OrganizationStatusGate>;
-  }
-
   return (
     <OrganizationStatusGate>
-      <SidebarProvider>
+      <SidebarProvider style={{ '--sidebar-width': '240px' } as CSSProperties}>
+        <a
+          href="#main-content"
+          className="sr-only fixed top-2 left-2 z-50 rounded-lg bg-card p-3 focus:not-sr-only"
+        >
+          Skip to content
+        </a>
         <AppSidebar />
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <TopNavbar />
-          <main className="flex-1 bg-surface p-6">{children}</main>
+          <div
+            id="main-content"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-7xl flex-1 p-4 outline-none sm:p-6 lg:p-8"
+          >
+            {children}
+          </div>
         </SidebarInset>
       </SidebarProvider>
     </OrganizationStatusGate>

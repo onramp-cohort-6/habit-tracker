@@ -1,204 +1,185 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import type { LucideIcon } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
-  LayoutDashboard,
-  Settings,
-  LogOut,
   Building2,
-  ShieldCheck,
+  ChevronsUpDown,
+  LogOut,
+  Settings,
+  UserRound,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { CadenceLogo } from '@/components/brand/cadence-logo';
 import { useAuth, useUser } from '@/hooks/use-auth';
-import { cn } from '@/lib/utils';
+import { APP_NAVIGATION, isRouteActive } from '@/lib/navigation';
+import { ApiError } from '@/lib/api';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
+  useSidebar,
 } from '@/components/ui/sidebar';
-
-interface NavItem {
-  title: string;
-  url: string;
-  icon: LucideIcon;
-  disabled?: boolean;
-}
-
-// Navigation items for ORG_ADMIN and MEMBER roles
-const orgNavItems: NavItem[] = [
-  {
-    title: 'Dashboard',
-    url: '/dashboard',
-    icon: LayoutDashboard,
-  },
-];
-
-// Navigation items for SUPER_ADMIN role
-const superAdminNavItems: NavItem[] = [
-  {
-    title: 'Organizations',
-    url: '/organizations',
-    icon: Building2,
-  },
-];
-
-const orgSecondaryNavItems: NavItem[] = [
-  {
-    title: 'Settings',
-    url: '/settings',
-    icon: Settings,
-  },
-];
-
-const superAdminSecondaryNavItems: NavItem[] = [
-  {
-    title: 'Settings',
-    url: '/settings',
-    icon: Settings,
-  },
-];
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user } = useUser();
   const { logout } = useAuth();
-  const { user } = useUser({ redirectOnUnauthenticated: false });
+  const { isMobile, setOpenMobile } = useSidebar();
+  const navItems = APP_NAVIGATION.filter(
+    (item) => user && item.roles.includes(user.role),
+  );
+  const workspace =
+    user?.role === 'SUPER_ADMIN'
+      ? 'Platform Administration'
+      : user?.organization?.type === 'PERSONAL'
+        ? 'Personal Workspace'
+        : user?.organization?.name;
+  const initials = user?.name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+  const closeMobile = () => setOpenMobile(false);
 
-  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
-  const canOpenCoachConsole =
-    user?.role === 'ORG_ADMIN' || user?.role === 'COACH';
-  const mainNavItems = isSuperAdmin ? superAdminNavItems : orgNavItems;
-  const secondaryNavItems = isSuperAdmin
-    ? superAdminSecondaryNavItems
-    : orgSecondaryNavItems;
-
-  const isActive = (url: string) => {
-    if (url === '/dashboard') {
-      return pathname === '/dashboard';
+  async function signOut() {
+    try {
+      await logout();
+      router.replace('/login');
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Could not sign out. Please try again.',
+      );
     }
-    return pathname.startsWith(url);
-  };
+  }
 
   return (
-    <Sidebar className="border-r border-gray-200 bg-white">
-      <SidebarHeader className="px-5 py-6">
-        {/* Logo */}
-        <Link href="/dashboard" className="flex items-center gap-2.5">
-          <CadenceLogo size={24} />
-          <span className="font-headline text-headline-md text-on-surface">
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="gap-5 p-4 group-data-[collapsible=icon]:p-2">
+        <Link
+          href={user?.role === 'SUPER_ADMIN' ? '/organizations' : '/today'}
+          aria-label="Cadence home"
+          onClick={closeMobile}
+          className="flex h-8 items-center gap-2.5"
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center">
+            <CadenceLogo />
+          </span>
+          <span className="text-lg font-bold tracking-tight group-data-[collapsible=icon]:hidden">
             Cadence
           </span>
         </Link>
+        <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+          <Building2 className="size-4 shrink-0" aria-hidden />
+          <span className="truncate" title={workspace}>
+            {workspace ?? 'Loading workspace…'}
+          </span>
+        </div>
       </SidebarHeader>
 
-      <SidebarContent className="overflow-x-hidden px-3">
-        {/* Main Navigation */}
+      <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-gray-500">
-            {isSuperAdmin ? 'Administration' : 'Main'}
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
+          <nav aria-label="Main navigation">
             <SidebarMenu>
-              {mainNavItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton
-                    asChild={!item.disabled}
-                    isActive={isActive(item.url)}
-                    disabled={item.disabled}
-                    className={cn(
-                      'h-11 gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
-                      item.disabled && 'cursor-not-allowed opacity-50',
-                      isActive(item.url)
-                        ? 'bg-primary-100 text-gray-900 hover:bg-primary-200'
-                        : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
-                    )}
-                  >
-                    {item.disabled ? (
-                      <div className="flex items-center gap-3">
-                        <item.icon className="h-5 w-5 text-gray-400" />
-                        <span>{item.title}</span>
-                        <span className="ml-auto text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">
-                          Soon
-                        </span>
-                      </div>
-                    ) : (
-                      <Link href={item.url}>
-                        <item.icon className="h-5 w-5 text-gray-500" />
-                        <span>{item.title}</span>
-                      </Link>
-                    )}
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-              {canOpenCoachConsole && (
-                <SidebarMenuItem>
+              {navItems.map((item) => (
+                <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
                     asChild
-                    className="mt-2 h-11 gap-3 rounded-lg bg-primary-container/50 px-3 text-sm font-semibold text-on-primary-container transition-colors hover:bg-primary-container hover:text-on-primary-container"
+                    isActive={isRouteActive(pathname, item.href)}
+                    tooltip={item.title}
+                    className="h-10 gap-3 rounded-lg text-muted-foreground data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground"
                   >
-                    <Link href="/coach/invites">
-                      <ShieldCheck className="h-5 w-5" />
-                      <span>Coach Console</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarSeparator className="my-4" />
-
-        {/* Secondary Navigation */}
-        <SidebarGroup>
-          <SidebarGroupLabel className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-gray-500">
-            Support
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {secondaryNavItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={isActive(item.url)}
-                    className={cn(
-                      'h-11 gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
-                      isActive(item.url)
-                        ? 'bg-primary-100 text-gray-900 hover:bg-primary-200'
-                        : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
-                    )}
-                  >
-                    <Link href={item.url}>
-                      <item.icon className="h-5 w-5 text-gray-500" />
+                    <Link
+                      href={item.href}
+                      aria-current={
+                        isRouteActive(pathname, item.href) ? 'page' : undefined
+                      }
+                      onClick={closeMobile}
+                    >
+                      <item.icon aria-hidden />
                       <span>{item.title}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
-          </SidebarGroupContent>
+          </nav>
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="p-3">
+      <SidebarFooter className="border-t p-2">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              onClick={() => logout()}
-              className="h-11 gap-3 rounded-lg px-3 text-sm font-medium text-gray-600 transition-colors hover:bg-red-50 hover:text-red-600"
-            >
-              <LogOut className="h-5 w-5 text-gray-500" />
-              <span>Logout</span>
-            </SidebarMenuButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton
+                  size="lg"
+                  tooltip="Account menu"
+                  aria-label="Account menu"
+                >
+                  <Avatar className="size-8 shrink-0">
+                    <AvatarFallback className="bg-primary-100 text-xs font-semibold text-on-primary-container">
+                      {initials || 'U'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left group-data-[collapsible=icon]:hidden">
+                    <span className="truncate text-sm font-medium">
+                      {user?.name ?? 'Your account'}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {user?.timezone ?? 'Loading timezone…'}
+                    </span>
+                  </span>
+                  <ChevronsUpDown
+                    className="ml-auto group-data-[collapsible=icon]:hidden"
+                    aria-hidden
+                  />
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side={isMobile ? 'bottom' : 'right'}
+                align="end"
+                className="w-56"
+              >
+                {user?.role !== 'SUPER_ADMIN' && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/profile" onClick={closeMobile}>
+                      <UserRound aria-hidden />
+                      Profile & Privacy
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem asChild>
+                  <Link href="/settings" onClick={closeMobile}>
+                    <Settings aria-hidden />
+                    Settings
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={signOut}>
+                  <LogOut aria-hidden />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
