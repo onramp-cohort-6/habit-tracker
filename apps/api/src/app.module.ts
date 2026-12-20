@@ -9,6 +9,7 @@ import { OrganizationsModule } from './organizations/organizations.module';
 import { SharingConsentModule } from './sharing-consent/sharing-consent.module';
 import { DatabaseModule } from './database/database.module';
 import { validateEnv } from './config/env';
+import { AiCoachingModule } from './ai-coaching/ai-coaching.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { validateEnv } from './config/env';
     MailModule,
     OrganizationsModule,
     SharingConsentModule,
+    AiCoachingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

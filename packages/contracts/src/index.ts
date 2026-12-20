@@ -3,3 +3,5 @@ export * from './auth';
 export * from './users';
 export * from './organizations';
 export * from './sharing-consent';
+export * from './habits';
+export * from './ai';
