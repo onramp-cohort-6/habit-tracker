@@ -12,6 +12,7 @@ import { CheckInsModule } from './check-ins/check-ins.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
 import { validateEnv } from './config/env';
+import { AiCoachingModule } from './ai-coaching/ai-coaching.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { validateEnv } from './config/env';
     HabitsModule,
     CheckInsModule,
     DashboardModule,
+    AiCoachingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

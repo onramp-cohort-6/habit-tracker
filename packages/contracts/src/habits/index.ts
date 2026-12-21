@@ -5,3 +5,4 @@ export * from './habit-archive.request';
 export * from './habit.response';
 export * from './habit-list.request';
 export * from './habit-list.response';
+export * from './habit-frequency.schema';

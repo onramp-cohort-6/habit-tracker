@@ -6,7 +6,16 @@
       "dependsOn": ["^build", "^db:generate", "^db:build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"],
-      "env": ["DATABASE_URL", "REDIS_URL", "NODE_ENV", "NEXT_PUBLIC_API_URL"]
+      "env": [
+        "DATABASE_URL",
+        "REDIS_URL",
+        "NODE_ENV",
+        "NEXT_PUBLIC_API_URL",
+        "AI_PROVIDER",
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TIMEOUT_MS"
+      ]
     },
     "lint": {
       "dependsOn": ["^lint", "^build", "^db:generate", "^db:build"]
@@ -15,7 +24,13 @@
       "dependsOn": ["^check-types", "^build", "db:generate", "^db:build"]
     },
     "test": {
-      "dependsOn": ["^build", "^db:build"]
+      "dependsOn": ["^build", "^db:build"],
+      "env": [
+        "AI_PROVIDER",
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TIMEOUT_MS"
+      ]
     },
     "test:e2e": {
       "dependsOn": ["^build", "^db:build"],
@@ -31,7 +46,11 @@
         "SMTP_SECURE",
         "SMTP_USER",
         "SMTP_PASS",
-        "SMTP_FROM"
+        "SMTP_FROM",
+        "AI_PROVIDER",
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TIMEOUT_MS"
       ]
     },
     "dev": {
@@ -51,7 +70,11 @@
         "SMTP_USER",
         "SMTP_PASS",
         "SMTP_FROM",
-        "NEXT_PUBLIC_API_URL"
+        "NEXT_PUBLIC_API_URL",
+        "AI_PROVIDER",
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TIMEOUT_MS"
       ]
     },
     "db:generate": {

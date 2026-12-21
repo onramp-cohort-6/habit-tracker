@@ -18,6 +18,18 @@ const envSchema = z.object({
   SMTP_FROM: z.string().optional(),
   // Development-only quick sign-in for seeded demo accounts (never in production)
   DEV_LOGIN_ENABLED: z.enum(['true', 'false']).default('false'),
+  AI_PROVIDER: z.enum(['stub', 'ollama']).default('stub'),
+  OLLAMA_BASE_URL: z
+    .url()
+    .regex(/^https?:\/\//)
+    .default('http://localhost:11434'),
+  OLLAMA_MODEL: z.string().min(1).default('qwen3.5:4b'),
+  OLLAMA_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(600_000)
+    .default(60_000),
 });
 
 /**
