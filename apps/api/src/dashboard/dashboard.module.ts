@@ -7,6 +7,6 @@ import { OrganizationDashboardService } from './organization-dashboard.service';
 @Module({
   controllers: [DashboardController, OrganizationDashboardController],
   providers: [DashboardService, OrganizationDashboardService],
-  exports: [DashboardService],
+  exports: [DashboardService, OrganizationDashboardService],
 })
 export class DashboardModule {}

@@ -16,3 +16,6 @@ export * from './ai-job-status-list.response';
 export * from './ai-queue-job.schema';
 export * from './ollama-chat.request';
 export * from './ollama-chat.response';
+export * from './program-insight.response';
+export * from './program-insight-list.response';
+export * from './program-insight-generate.response';

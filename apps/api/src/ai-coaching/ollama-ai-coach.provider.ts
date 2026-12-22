@@ -52,7 +52,12 @@ export class OllamaAiCoachProvider implements AiCoachProvider {
 
   generateProgramInsight(ctx: ProgramInsightPromptContext) {
     return this.generate(
-      'Summarize organization trends in concise Markdown using only the supplied aggregate metrics. Do not infer individual behavior.',
+      'Summarize organization trends as exactly three concise Markdown bullet points, each starting with "- ". ' +
+        'The metrics mean: activeMemberCount = members who checked in during the last 7 days; ' +
+        'participationRate = percent of members who were active in the last 7 days; ' +
+        'areaCompletionRates = percent of scheduled habits completed in each life area over the last 7 days; ' +
+        'completionDelta = change in overall completion across all areas combined, in percentage points, comparing the last 15 days with the 15 days before (not tied to any single area). ' +
+        'Use only these metrics without recalculating them. Do not infer individual behavior.',
       programInsightPromptContextSchema.parse(ctx),
       programInsightOutputSchema,
     );
