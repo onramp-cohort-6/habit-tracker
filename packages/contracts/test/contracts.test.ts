@@ -7,6 +7,12 @@ const {
   checkInsForDayResponseSchema,
   checkInUpsertRequestSchema,
   frequencySchema,
+  habitAdjustmentAcceptResponseSchema,
+  habitAdjustmentJobPayloadSchema,
+  habitAdjustmentListResponseSchema,
+  habitAdjustmentOutputSchema,
+  habitAdjustmentPromptContextSchema,
+  habitAdjustmentResponseSchema,
   habitArchiveRequestSchema,
   habitCreateRequestSchema,
   habitListRequestSchema,
@@ -555,6 +561,144 @@ describe('memberDashboardResponseSchema', () => {
             intensityLevel: 5,
           },
         ],
+      }).success,
+      false,
+    );
+  });
+});
+
+describe('habit adjustment contracts', () => {
+  it('validates habitAdjustmentPromptContextSchema including nullable profile fields and missRate bounds', () => {
+    const valid = {
+      title: 'Read 30 pages',
+      frequency: { frequencyType: 'DAILY', frequencyConfig: {} },
+      missedScheduledCount: 3,
+      missRate: 43,
+      stressLevel: 7,
+      sleepHours: 5.5,
+    };
+
+    assert.equal(
+      habitAdjustmentPromptContextSchema.safeParse(valid).success,
+      true,
+    );
+    assert.equal(
+      habitAdjustmentPromptContextSchema.safeParse({
+        ...valid,
+        stressLevel: null,
+        sleepHours: null,
+      }).success,
+      true,
+    );
+    assert.equal(
+      habitAdjustmentPromptContextSchema.safeParse({ ...valid, missRate: 101 })
+        .success,
+      false,
+    );
+    assert.equal(
+      habitAdjustmentPromptContextSchema.safeParse({ ...valid, missRate: -1 })
+        .success,
+      false,
+    );
+    assert.equal(
+      habitAdjustmentPromptContextSchema.safeParse({
+        ...valid,
+        extra: 'rejected',
+      }).success,
+      false,
+    );
+  });
+
+  it('validates habitAdjustmentOutputSchema and converts cleanly to JSON Schema', () => {
+    const valid = {
+      suggestedTitle: 'Read 15 pages',
+      frequency: { frequencyType: 'WEEKDAYS', frequencyConfig: {} },
+      rationale: 'Keep the habit smaller while restarting.',
+    };
+
+    assert.equal(habitAdjustmentOutputSchema.safeParse(valid).success, true);
+    const jsonSchema = z.toJSONSchema(habitAdjustmentOutputSchema);
+    assert.equal(jsonSchema.type, 'object');
+    assert.equal(jsonSchema.additionalProperties, false);
+  });
+
+  it('validates habitAdjustmentJobPayloadSchema as strict habitId reference', () => {
+    assert.equal(
+      habitAdjustmentJobPayloadSchema.safeParse({ habitId: UUID_1 }).success,
+      true,
+    );
+    assert.equal(
+      habitAdjustmentJobPayloadSchema.safeParse({
+        habitId: UUID_1,
+        missRate: 50,
+      }).success,
+      false,
+    );
+    assert.equal(
+      habitAdjustmentJobPayloadSchema.safeParse({ habitId: 'not-a-uuid' })
+        .success,
+      false,
+    );
+  });
+
+  it('validates adjustment response, list, and accept response schemas', () => {
+    const adjustment = {
+      id: UUID_1,
+      habitId: UUID_2,
+      habitTitle: 'Read 30 pages',
+      lifeArea: {
+        id: UUID_4,
+        key: 'learning',
+        name: 'Learning',
+        colorHex: '#8B5CF6',
+        sortOrder: 4,
+      },
+      suggestedTitle: 'Read 15 pages',
+      suggestedFrequency: { frequencyType: 'WEEKDAYS' },
+      rationale: 'You missed 43% of scheduled check-ins recently.',
+      missCountWindow: 3,
+      status: 'PENDING',
+      cooldownUntil: null,
+      createdAt: '2026-12-22T10:00:00.000Z',
+      updatedAt: '2026-12-22T10:00:00.000Z',
+    };
+
+    const habit = {
+      id: UUID_3,
+      organizationId: UUID_2,
+      userId: UUID_4,
+      lifeAreaId: UUID_4,
+      title: 'Read 15 pages',
+      notes: null,
+      frequencyType: 'WEEKDAYS',
+      isArchived: false,
+      parentHabitId: UUID_2,
+      createdAt: '2026-12-22T10:05:00.000Z',
+      updatedAt: '2026-12-22T10:05:00.000Z',
+      currentStreak: 0,
+    };
+
+    assert.equal(
+      habitAdjustmentResponseSchema.safeParse(adjustment).success,
+      true,
+    );
+    assert.equal(
+      habitAdjustmentListResponseSchema.safeParse({
+        adjustments: [adjustment],
+      }).success,
+      true,
+    );
+    assert.equal(
+      habitAdjustmentAcceptResponseSchema.safeParse({
+        adjustment: { ...adjustment, status: 'ACCEPTED' },
+        habit,
+      }).success,
+      true,
+    );
+    assert.equal(
+      habitAdjustmentResponseSchema.safeParse({
+        ...adjustment,
+        status: 'SUPERSEDED',
       }).success,
       false,
     );

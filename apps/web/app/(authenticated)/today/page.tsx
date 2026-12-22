@@ -18,7 +18,12 @@ import {
 import { toast } from 'sonner';
 import type { DailyHabitCheckInItem, IsoDateString } from '@repo/contracts';
 import { getLifeAreaStyle } from '@/components/brand/life-areas';
-import { FrequencyPill, StreakPill } from '@/components/habits/habit-badges';
+import {
+  AdaptedFromAiBadge,
+  FrequencyPill,
+  StreakPill,
+} from '@/components/habits/habit-badges';
+import { HabitAdjustmentBanner } from '@/components/habits/habit-adjustment-banner';
 import {
   formatShortTodayLabel,
   getLocalTodayIso,
@@ -233,8 +238,10 @@ function TodayContent() {
 
       {/* Main Content */}
       <main className="mx-auto flex w-full max-w-[1040px] flex-1 flex-col gap-6 p-8">
-        {/* Reserved slot for OHT-24 (J8) AI Habit Adjustment Suggestion banner */}
-        <div id="ai-adjustment-banner-slot" />
+        {/* OHT-24 (J8) AI Habit Adjustment Suggestion banner */}
+        <div id="ai-adjustment-banner-slot">
+          <HabitAdjustmentBanner />
+        </div>
 
         {/* Habits Grouped by Colour-Coded Life Area */}
         <div className="flex flex-col gap-5">
@@ -390,6 +397,7 @@ function TodayContent() {
                                   >
                                     {item.title}
                                   </span>
+                                  {item.parentHabitId && <AdaptedFromAiBadge />}
                                   <button
                                     type="button"
                                     onClick={() => openNoteDialog(item)}
