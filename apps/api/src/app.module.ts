@@ -13,6 +13,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
 import { validateEnv } from './config/env';
 import { AiCoachingModule } from './ai-coaching/ai-coaching.module';
+import { ProgramInsightsModule } from './program-insights/program-insights.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { AiCoachingModule } from './ai-coaching/ai-coaching.module';
     CheckInsModule,
     DashboardModule,
     AiCoachingModule,
+    ProgramInsightsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

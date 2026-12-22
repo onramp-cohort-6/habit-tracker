@@ -16,6 +16,7 @@ import type {
 } from '@repo/contracts';
 import { EmptyState } from '@/components/cadence/empty-state';
 import { KpiCard } from '@/components/cadence/kpi-card';
+import { ProgramInsightCard } from '@/components/coach/program-insight-card';
 import { PageHeader } from '@/components/cadence/page-header';
 import {
   LifeAreaCompletionChart,
@@ -189,6 +190,8 @@ function Overview({ dashboard }: { dashboard: OrganizationDashboardResponse }) {
           }
         />
       </section>
+
+      <ProgramInsightCard />
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard

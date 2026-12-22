@@ -461,6 +461,8 @@ model AiProgramInsight {
   activeMemberCount Int
   summaryMarkdown   String   @db.Text
   aggregateSnapshot Json
+  // The AiJob that wrote it. Unique so a redelivered job cannot store twice.
+  aiJobId           String?  @unique
   createdAt         DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
