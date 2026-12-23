@@ -44,7 +44,7 @@ export class OllamaAiCoachProvider implements AiCoachProvider {
 
   generateHabitAdjustment(ctx: HabitAdjustmentPromptContext) {
     return this.generate(
-      'Suggest an easier, smaller version of this habit with a lighter frequency and a short rationale.',
+      'Suggest an easier, smaller version of this habit by scaling down the effort in suggestedTitle, choosing an equal or lighter frequency from the schema, and writing a concise one-line rationale referencing missRate and optional stressLevel or sleepHours when present.',
       habitAdjustmentPromptContextSchema.parse(ctx),
       habitAdjustmentOutputSchema,
     );

@@ -14,6 +14,7 @@ import { DatabaseModule } from './database/database.module';
 import { validateEnv } from './config/env';
 import { AiCoachingModule } from './ai-coaching/ai-coaching.module';
 import { ProgramInsightsModule } from './program-insights/program-insights.module';
+import { HabitAdjustmentsModule } from './habit-adjustments/habit-adjustments.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { ProgramInsightsModule } from './program-insights/program-insights.modul
     DashboardModule,
     AiCoachingModule,
     ProgramInsightsModule,
+    HabitAdjustmentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

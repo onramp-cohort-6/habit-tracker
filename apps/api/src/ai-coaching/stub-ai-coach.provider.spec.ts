@@ -87,6 +87,7 @@ describe('StubAiCoachProvider', () => {
           title: 'Read 30 pages',
           frequency: { frequencyType: 'DAILY', frequencyConfig: {} },
           missedScheduledCount: 3,
+          missRate: 43,
           stressLevel: 8,
           sleepHours: 6,
         }),
@@ -104,6 +105,98 @@ describe('StubAiCoachProvider', () => {
         }),
       ).success,
     ).toBe(true);
+  });
+
+  it('deterministically halves numeric targets and eases frequency for habit adjustments', async () => {
+    const readInput = {
+      title: 'Read 30 pages',
+      frequency: { frequencyType: 'DAILY' as const, frequencyConfig: {} },
+      missedScheduledCount: 3,
+      missRate: 43,
+      stressLevel: 8,
+      sleepHours: 5.5,
+    };
+    const readOutput = await provider.generateHabitAdjustment(readInput);
+    expect(readOutput).toEqual(
+      await provider.generateHabitAdjustment(readInput),
+    );
+    expect(readOutput.suggestedTitle).toBe('Read 15 pages');
+    expect(readOutput.frequency).toEqual({
+      frequencyType: 'WEEKDAYS',
+      frequencyConfig: {},
+    });
+    expect(readOutput.rationale).toContain('43%');
+    expect(readOutput.rationale.toLowerCase()).toContain('stress');
+    expect(readOutput.rationale.toLowerCase()).toContain('sleep');
+
+    const waterOutput = await provider.generateHabitAdjustment({
+      title: 'Drink 2L of water',
+      frequency: { frequencyType: 'WEEKDAYS', frequencyConfig: {} },
+      missedScheduledCount: 3,
+      missRate: 60,
+      stressLevel: null,
+      sleepHours: null,
+    });
+    expect(waterOutput.suggestedTitle).toBe('Drink 1L of water');
+    expect(waterOutput.frequency).toEqual({
+      frequencyType: 'X_PER_WEEK',
+      frequencyConfig: { target: 3 },
+    });
+    expect(waterOutput.rationale).toContain('60%');
+
+    const clockOutput = await provider.generateHabitAdjustment({
+      title: 'Lights out by 23:00',
+      frequency: {
+        frequencyType: 'X_PER_WEEK',
+        frequencyConfig: { target: 4 },
+      },
+      missedScheduledCount: 3,
+      missRate: 75,
+      stressLevel: 4,
+      sleepHours: 7,
+    });
+    expect(clockOutput.suggestedTitle).toBe(
+      '5-minute version: Lights out by 23:00',
+    );
+    expect(clockOutput.frequency).toEqual({
+      frequencyType: 'X_PER_WEEK',
+      frequencyConfig: { target: 2 },
+    });
+
+    const customOutput = await provider.generateHabitAdjustment({
+      title: 'Practice guitar',
+      frequency: {
+        frequencyType: 'CUSTOM_DAYS',
+        frequencyConfig: { days: [5, 1, 3] },
+      },
+      missedScheduledCount: 4,
+      missRate: 67,
+      stressLevel: 3,
+      sleepHours: 8,
+    });
+    expect(customOutput.suggestedTitle).toBe(
+      '5-minute version: Practice guitar',
+    );
+    expect(customOutput.frequency).toEqual({
+      frequencyType: 'CUSTOM_DAYS',
+      frequencyConfig: { days: [1] },
+    });
+
+    const singleCustomOutput = await provider.generateHabitAdjustment({
+      title: 'Weekly review',
+      frequency: {
+        frequencyType: 'CUSTOM_DAYS',
+        frequencyConfig: { days: [7] },
+      },
+      missedScheduledCount: 2,
+      missRate: 100,
+      stressLevel: null,
+      sleepHours: null,
+    });
+    expect(singleCustomOutput.frequency).toEqual({
+      frequencyType: 'X_PER_WEEK',
+      frequencyConfig: { target: 1 },
+    });
   });
 
   it('rejects program prompts below k=5 or containing member data', () => {

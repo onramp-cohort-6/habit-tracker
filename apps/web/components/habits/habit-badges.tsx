@@ -1,4 +1,4 @@
-import { Flame } from 'lucide-react';
+import { Flame, Sparkles } from 'lucide-react';
 import type { Frequency, FrequencyType } from '@repo/contracts';
 import { getLifeAreaStyle } from '@/components/brand/life-areas';
 import { formatFrequencyLabel, formatStreakLabel } from './frequency-utils';
@@ -77,6 +77,20 @@ export function StreakPill({
     >
       {hot && <Flame className="h-3 w-3 fill-current" aria-hidden />}
       {formatStreakLabel(streak, frequencyType)}
+    </span>
+  );
+}
+
+export function AdaptedFromAiBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full border border-ai-border bg-ai-surface px-2 py-0.5 font-body text-label-sm whitespace-nowrap text-ai-accent',
+        className,
+      )}
+    >
+      <Sparkles className="h-3 w-3" aria-hidden />
+      Adapted from AI
     </span>
   );
 }

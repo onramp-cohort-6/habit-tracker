@@ -4,6 +4,7 @@ import {
   customDaysConfigSchema,
   xPerWeekConfigSchema,
   type Frequency,
+  type HabitFrequency,
   type HabitResponse,
   type IsoDateString,
 } from '@repo/contracts';
@@ -86,6 +87,50 @@ export function toFrequency(
           : { target: 3 },
       };
     }
+  }
+}
+
+export function toHabitFrequency(
+  frequencyType: FrequencyType,
+  frequencyConfig: Prisma.JsonValue,
+): HabitFrequency {
+  const freq = toFrequency(frequencyType, frequencyConfig);
+  switch (freq.frequencyType) {
+    case 'DAILY':
+      return { frequencyType: 'DAILY', frequencyConfig: {} };
+    case 'WEEKDAYS':
+      return { frequencyType: 'WEEKDAYS', frequencyConfig: {} };
+    case 'CUSTOM_DAYS':
+      return {
+        frequencyType: 'CUSTOM_DAYS',
+        frequencyConfig: { days: [...freq.frequencyConfig.days] },
+      };
+    case 'X_PER_WEEK':
+      return {
+        frequencyType: 'X_PER_WEEK',
+        frequencyConfig: { target: freq.frequencyConfig.target },
+      };
+  }
+}
+
+export function normalizeHabitFrequency(freq: HabitFrequency): Frequency {
+  switch (freq.frequencyType) {
+    case 'DAILY':
+      return { frequencyType: 'DAILY' };
+    case 'WEEKDAYS':
+      return { frequencyType: 'WEEKDAYS' };
+    case 'CUSTOM_DAYS':
+      return {
+        frequencyType: 'CUSTOM_DAYS',
+        frequencyConfig: {
+          days: [...new Set(freq.frequencyConfig.days)].sort((a, b) => a - b),
+        },
+      };
+    case 'X_PER_WEEK':
+      return {
+        frequencyType: 'X_PER_WEEK',
+        frequencyConfig: { target: freq.frequencyConfig.target },
+      };
   }
 }
 
