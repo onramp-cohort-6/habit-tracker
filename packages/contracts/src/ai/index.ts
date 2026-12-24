@@ -2,6 +2,7 @@ export * from './ai-profile-context.schema';
 export * from './recommendation-prompt-context.schema';
 export * from './recommendation.schema';
 export * from './recommendation-set.schema';
+export * from './recommendation-job-payload.schema';
 export * from './area-completion-rates.schema';
 export * from './weekly-insight-prompt-context.schema';
 export * from './weekly-insight-output.schema';
