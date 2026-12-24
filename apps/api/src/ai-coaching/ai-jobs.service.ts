@@ -27,12 +27,14 @@ export class AiJobsService {
     @InjectQueue(AI_COACHING_QUEUE) private readonly queue: Queue<AiQueueJob>,
   ) {}
 
-  async enqueue(
+  /** Reserve inside a caller's transaction; publish with enqueue after commit. */
+  async reserve(
     type: AiJobType,
     organizationId: string,
     userId: string | null,
     payload: unknown,
     idempotencyKey: string,
+    db: PrismaService | Prisma.TransactionClient = this.prisma,
   ): Promise<AiJob> {
     // BullMQ custom IDs cannot contain ':' or consist only of digits.
     if (
@@ -53,7 +55,7 @@ export class AiJobsService {
       throw new BadRequestException('AI job payload must be JSON');
 
     // The database constraint arbitrates concurrent requests across API instances.
-    await this.prisma.aiJob.createMany({
+    await db.aiJob.createMany({
       data: {
         organizationId,
         userId,
@@ -63,8 +65,8 @@ export class AiJobsService {
       },
       skipDuplicates: true,
     });
-    const record = await this.prisma.aiJob.findFirst({
-      where: { organizationId, idempotencyKey },
+    const record = await db.aiJob.findFirst({
+      where: { organizationId, userId, idempotencyKey },
     });
     if (
       !record ||
@@ -76,6 +78,23 @@ export class AiJobsService {
         'This idempotency key is already used for a different AI job',
       );
     }
+    return record;
+  }
+
+  async enqueue(
+    type: AiJobType,
+    organizationId: string,
+    userId: string | null,
+    payload: unknown,
+    idempotencyKey: string,
+  ): Promise<AiJob> {
+    const record = await this.reserve(
+      type,
+      organizationId,
+      userId,
+      payload,
+      idempotencyKey,
+    );
     if (record.bullmqJobId || record.status !== 'QUEUED') return record;
 
     // A failed Redis write leaves the row QUEUED with no queue ID. Retrying the

@@ -110,6 +110,25 @@ describe('AI job lifecycle', () => {
     );
   });
 
+  it('reserves a job without publishing until enqueue runs after commit', async () => {
+    const reserved = await jobs.reserve(
+      'RECOMMENDATIONS',
+      ORG,
+      USER,
+      {},
+      'demo-key',
+      prisma as unknown as Prisma.TransactionClient,
+    );
+    expect(reserved).toMatchObject({
+      id: ID,
+      status: 'QUEUED',
+      bullmqJobId: null,
+    });
+    expect(queue.add).not.toHaveBeenCalled();
+    await jobs.enqueue('RECOMMENDATIONS', ORG, USER, {}, 'demo-key');
+    expect(queue.add).toHaveBeenCalledTimes(1);
+  });
+
   it('repairs a Redis enqueue failure using the same persisted record', async () => {
     queue.add.mockRejectedValueOnce(new Error('Redis unavailable'));
     await expect(

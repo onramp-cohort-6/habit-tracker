@@ -8,3 +8,4 @@ export * from './habits';
 export * from './check-ins';
 export * from './dashboard';
 export * from './ai';
+export * from './profiles';

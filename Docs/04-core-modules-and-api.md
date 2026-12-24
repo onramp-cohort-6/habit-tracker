@@ -73,7 +73,36 @@ Served by NestJS (`apps/api`, default port `3001`). Every endpoint is protected 
 
 - `GET /profile`
 - `PUT /profile` — Saves profile; enqueues BullMQ `ai-coaching` recommendation refresh if `triggerHash` changed
+- `POST /profile/onboarding` — Saves a complete coaching profile, sets `User.onboardingCompleted = true`, saves the IANA timezone, and requests an initial recommendation refresh
 - `PUT /profile/sharing-consent` — Member opt-in/revoke sharing with organization coaches
+
+Y4 implements these profile endpoints for the authenticated caller only. Tenant and user IDs come from the session, never the body. Platform accounts without an organization receive 403. Coaches/admins can edit their own profile; there is no member-profile lookup endpoint. Existing sharing-consent routes remain independent.
+
+`GET /profile` returns the profile fields directly, including `timezone` and `onboardingCompleted`. An account without a `UserProfile` receives nullable fields and `goals: []`; reading does not create a row. Date of birth is a `YYYY-MM-DD` string and sleep hours are a JSON number, not Prisma's decimal serialization. Internal IDs, address fields, and `triggerHash` are not exposed.
+
+`PUT /profile` accepts a non-empty partial update. `POST /profile/onboarding` requires all six coaching/timezone fields below. Both return `{ profile, refreshQueued }` with status 200. Optional `bio` and `phoneNumber` accept `null` to clear them. Unknown fields (including `userId`, `organizationId`, and `onboardingCompleted`) are rejected. Goals contain 1–10 non-empty strings, stress is an integer 1–10, sleep is 0–24 with up to two decimals (matching the database), and timezone must be an IANA identifier, not a fixed numeric offset. Birthdays must be valid dates no later than today (UTC).
+
+```json
+{
+  "dateOfBirth": "1998-01-10",
+  "jobTitle": "Designer",
+  "goals": ["Read more", "Stay active"],
+  "stressLevel": 4,
+  "sleepHours": 7.25,
+  "timezone": "Asia/Beirut",
+  "bio": "Building a balanced routine"
+}
+```
+
+The trigger hash normalizes Unicode, case, and whitespace in job title and each goal, sorts the normalized goals, then SHA256-hashes an unambiguous JSON tuple with stress level. Goal order and formatting changes do not enqueue work. Birthday, bio, phone, sleep, and timezone do not participate. Existing profiles without a hash initialize it without refreshing for unrelated edits.
+
+Profile fields, user timezone/onboarding state, and any requested `AiJob` reservation commit in one tenant-context transaction. A user-row lock serializes concurrent saves. Redis publication runs **after** commit using `AiJobsService.enqueue`, with key `${userId}-${triggerHash}` and payload `{ triggerHash }`; no profile text or birthday enters the queue payload. A publication failure returns 503 while leaving a recoverable reserved job. Retrying the same update/onboarding request publishes that job without creating a second one. This is request-driven recovery, not an automatic outbox dispatcher.
+
+`refreshQueued` is true when this request publishes or reuses a `QUEUED`/`PROCESSING` refresh. It is false for unchanged triggers and unrelated edits unless an unpublished refresh is being repaired. The same key never reruns a terminal job: returning to an already processed hash can therefore return false. Completing onboarding explicitly requests a refresh even when the trigger fields are unchanged; the same-key deduplication still applies.
+
+`GET /auth/me` already exposes `onboardingCompleted` and `timezone`; Y4 preserves those fields and verifies they reflect onboarding saves. Web onboarding/profile forms and redirect behavior belong to Y5. The `RECOMMENDATIONS` handler and result persistence belong to Y6: its handler should parse `recommendationJobPayloadSchema`, load the caller's tenant-scoped profile, and compare the payload hash with the current profile hash before generating/storing stale results. Y4 does not register a placeholder handler or alter the team's program-insight/habit-adjustment handlers.
+
+Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.service` and `npm run test:e2e --workspace=api -- --runInBand profiles.e2e-spec`. Integration tests use an isolated, paused AI queue to verify persistence/publication without requiring Y6 or a model.
 
 ### Life Areas, Habits & Check-ins
 

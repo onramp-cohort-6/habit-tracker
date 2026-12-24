@@ -199,6 +199,8 @@ The database inserts an `AiJob` with `skipDuplicates` against its unique idempot
 
 If the initial Redis add fails, the database row remains `QUEUED` without a queue ID; repeating the same enqueue repairs that gap. This is not a transactional outbox: automatic recovery after a process crash between writes, Redis data loss, or a database outage during final status recording is outside Y2. Production recovery needs reconciliation before relying on unattended execution.
 
+Y4 adds `AiJobsService.reserve(..., tx)` for features that must commit their data and refresh request together. It validates/deduplicates the database job using the supplied transaction without touching Redis. After commit, call the existing `enqueue` with the same arguments to publish it. Profile saves use this two-step flow and recover an unpublished reservation when the same request is retried. Existing `enqueue` callers retain their behavior. Reservation alone does not schedule an automatic dispatcher.
+
 `GET /ai/jobs/status` requires a session and returns only the caller's organization-scoped in-flight jobs:
 
 ```json
