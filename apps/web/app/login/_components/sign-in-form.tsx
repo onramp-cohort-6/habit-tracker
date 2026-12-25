@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { magicLinkRequestSchema, type MagicLinkRequest } from '@repo/contracts';
 import { useAuth } from '@/hooks/use-auth';
-import { FormField } from './form-field';
+import { FormField } from '@/components/forms/form-field';
 import { SubmitButton, toastAuthError } from './submit-button';
 
 export function SignInForm({ onSent }: { onSent: (email: string) => void }) {

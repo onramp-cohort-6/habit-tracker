@@ -14,6 +14,8 @@ System architecture and technical design for **Cadence**, a multi-tenant, AI-coa
 | 6   | [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md)   | `bootcamp-starter` Turborepo monorepo layout, conventions, CI quality gates, Jest + Supertest + Playwright testing strategy, and key risks & mitigations                                         |
 | 7   | [07-ui-stitch-prompts.md](./07-ui-stitch-prompts.md)                 | Google Stitch UI design prompts branded for **Cadence** with passwordless Magic-Link auth                                                                                                        |
 
+To present the app, follow the [5-minute demo script](./demo-script.md).
+
 ---
 
 ## Design Decisions & Open Items
@@ -21,4 +23,4 @@ System architecture and technical design for **Cadence**, a multi-tenant, AI-coa
 - [x] **Tech Stack Confirmation**: Finalized on the **`bootcamp-starter`** skeleton — Turborepo monorepo, **Next.js 16 (App Router) + React 19 + Tailwind CSS v4 + shadcn/ui** (`apps/web`), **NestJS 11 on Node.js 24 with `@nestjs/platform-express`** (`apps/api`), **Prisma 7 + PostgreSQL 18** (`@repo/db`), **Redis 8 + BullMQ**, **Mailpit**, **Zod v4 shared contracts** (`@repo/contracts`), and passwordless **Magic-Link + `HttpOnly` session cookie** authentication.
 - [ ] **Habit Adjustment Rule**: Confirm whether the "repeatedly missed" trigger should be **3 missed scheduled check-ins in 7 days**, **< 40% completion over 14 days**, or configurable per organization.
 - [ ] **Sharing with Coach**: Decide whether member sharing is **all-or-nothing (opt-in summary vs. private)** or **per-habit sharing**.
-- [ ] **Docker Compose Ollama Profile**: Confirm including Ollama under an optional Docker profile (`docker compose --profile ai up -d`) so PostgreSQL, Redis, and Mailpit can run standalone now and Ollama can be enabled later with a single flag.
+- [x] **Docker Compose Ollama Profile**: The optional `ai` profile defaults to localhost port 11434, with an `OLLAMA_PORT=11435` override for coexistence with native Ollama. `npm run ai:setup -- --docker` starts Ollama, checks/pulls the configured model, and updates only AI environment settings. Default setup and CI use the stub.

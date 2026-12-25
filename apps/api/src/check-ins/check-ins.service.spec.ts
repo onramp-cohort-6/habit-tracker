@@ -24,6 +24,13 @@ describe('CheckInsService', () => {
     },
   };
 
+  // Runs the callback against the same mock, as if inside the tenant transaction
+  // (a plain function, so jest.resetAllMocks() keeps it working)
+  const runInTenantContext = (
+    _user: unknown,
+    fn: (tx: typeof prisma) => unknown,
+  ) => fn(prisma);
+
   const onCheckInChanged = jest.fn();
   const hook: CheckInChangedHook = {
     onCheckInChanged,
@@ -95,7 +102,10 @@ describe('CheckInsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CheckInsService,
-        { provide: PrismaService, useValue: prisma },
+        {
+          provide: PrismaService,
+          useValue: { ...prisma, withTenantContext: runInTenantContext },
+        },
         { provide: CHECK_IN_CHANGED_HOOK, useValue: hook },
       ],
     }).compile();

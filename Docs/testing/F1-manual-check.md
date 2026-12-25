@@ -126,13 +126,13 @@ The 14 public tables are `User`, `UserProfile`, `Organization`, `OrganizationInv
 
 After a fresh `npm run db:seed`, you should see the following. Accounts you signed up yourself add to these counts.
 
-- [ ] **Users:** 1 SUPER_ADMIN, 6 ORG_ADMIN, 2 MEMBER (`member@techcorp.example.com`, `personal@example.com`), 1 COACH (`coach@techcorp.example.com`).
+- [ ] **Users:** 1 SUPER_ADMIN, 6 ORG_ADMIN, 9 MEMBER (`member@techcorp.example.com`, `member2@` to `member8@techcorp.example.com`, `personal@example.com`), 1 COACH (`coach@techcorp.example.com`).
 - [ ] **Organizations (7):**
 
   | Name                       | Type         | Status    |
   | -------------------------- | ------------ | --------- |
   | Pat Personal's space       | PERSONAL     | ACTIVE    |
-  | TechCorp Solutions         | ORGANIZATION | ACTIVE    |
+  | TechCorp Wellbeing Program | ORGANIZATION | ACTIVE    |
   | Green Energy Partners      | ORGANIZATION | ACTIVE    |
   | HealthFirst Medical Group  | ORGANIZATION | PENDING   |
   | Urban Construction Ltd     | ORGANIZATION | PENDING   |

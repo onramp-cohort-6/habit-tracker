@@ -2,11 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Search, Sparkles } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import type { HabitResponse } from '@repo/contracts';
 import { getLifeAreaStyle } from '@/components/brand/life-areas';
-import { FrequencyPill, StreakPill } from '@/components/habits/habit-badges';
+import {
+  AdaptedFromAiBadge,
+  FrequencyPill,
+  StreakPill,
+} from '@/components/habits/habit-badges';
 import {
   formatLongDate,
   getLocalTodayIso,
@@ -79,7 +83,7 @@ export default function HabitsPage() {
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex items-center justify-between gap-4 border-b border-outline-variant bg-surface-container-lowest px-8 py-4">
         <div className="flex items-center gap-3">
-          <SidebarTrigger className="md:hidden" />
+          <SidebarTrigger className="shrink-0 text-muted-foreground" />
           <div className="flex flex-col gap-0.5">
             <h1 className="font-headline text-headline-lg text-on-surface">
               Habits
@@ -265,12 +269,7 @@ export default function HabitsPage() {
                           <span className="font-body text-title-md text-on-surface">
                             {habit.title}
                           </span>
-                          {habit.parentHabitId && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-ai-border bg-ai-surface px-2 py-0.5 font-body text-label-sm text-ai-accent">
-                              <Sparkles className="h-3 w-3" aria-hidden />
-                              Adapted from AI
-                            </span>
-                          )}
+                          {habit.parentHabitId && <AdaptedFromAiBadge />}
                         </div>
                       </td>
                       <td className="px-4 py-4">

@@ -73,7 +73,36 @@ Served by NestJS (`apps/api`, default port `3001`). Every endpoint is protected 
 
 - `GET /profile`
 - `PUT /profile` — Saves profile; enqueues BullMQ `ai-coaching` recommendation refresh if `triggerHash` changed
+- `POST /profile/onboarding` — Saves a complete coaching profile, sets `User.onboardingCompleted = true`, saves the IANA timezone, and requests an initial recommendation refresh
 - `PUT /profile/sharing-consent` — Member opt-in/revoke sharing with organization coaches
+
+Y4 implements these profile endpoints for the authenticated caller only. Tenant and user IDs come from the session, never the body. Platform accounts without an organization receive 403. Coaches/admins can edit their own profile; there is no member-profile lookup endpoint. Existing sharing-consent routes remain independent.
+
+`GET /profile` returns the profile fields directly, including `timezone` and `onboardingCompleted`. An account without a `UserProfile` receives nullable fields and `goals: []`; reading does not create a row. Date of birth is a `YYYY-MM-DD` string and sleep hours are a JSON number, not Prisma's decimal serialization. Internal IDs, address fields, and `triggerHash` are not exposed.
+
+`PUT /profile` accepts a non-empty partial update. `POST /profile/onboarding` requires all six coaching/timezone fields below. Both return `{ profile, refreshQueued }` with status 200. Optional `bio` and `phoneNumber` accept `null` to clear them. Unknown fields (including `userId`, `organizationId`, and `onboardingCompleted`) are rejected. Goals contain 1–10 non-empty strings, stress is an integer 1–10, sleep is 0–24 with up to two decimals (matching the database), and timezone must be an IANA identifier, not a fixed numeric offset. Birthdays must be valid dates no later than today (UTC).
+
+```json
+{
+  "dateOfBirth": "1998-01-10",
+  "jobTitle": "Designer",
+  "goals": ["Read more", "Stay active"],
+  "stressLevel": 4,
+  "sleepHours": 7.25,
+  "timezone": "Asia/Beirut",
+  "bio": "Building a balanced routine"
+}
+```
+
+The trigger hash normalizes Unicode, case, and whitespace in job title and each goal, sorts the normalized goals, then SHA256-hashes an unambiguous JSON tuple with stress level. Goal order and formatting changes do not enqueue work. Birthday, bio, phone, sleep, and timezone do not participate. Existing profiles without a hash initialize it without refreshing for unrelated edits.
+
+Profile fields, user timezone/onboarding state, and any requested `AiJob` reservation commit in one tenant-context transaction. A user-row lock serializes concurrent saves. Redis publication runs **after** commit using `AiJobsService.enqueue`, with key `${userId}-${triggerHash}` and payload `{ triggerHash }`; no profile text or birthday enters the queue payload. A publication failure returns 503 while leaving a recoverable reserved job. Retrying the same update/onboarding request publishes that job without creating a second one. This is request-driven recovery, not an automatic outbox dispatcher.
+
+`refreshQueued` is true when this request publishes or reuses a `QUEUED`/`PROCESSING` refresh. It is false for unchanged triggers and unrelated edits unless an unpublished refresh is being repaired. The same key never reruns a terminal job: returning to an already processed hash can therefore return false. Completing onboarding explicitly requests a refresh even when the trigger fields are unchanged; the same-key deduplication still applies.
+
+`GET /auth/me` already exposes `onboardingCompleted` and `timezone`; Y4 preserves those fields and verifies they reflect onboarding saves. Web onboarding/profile forms and redirect behavior belong to Y5. Y6 registers the `RECOMMENDATIONS` handler, parses `recommendationJobPayloadSchema`, and compares the requested hash with the current tenant-scoped profile before generation and persistence. It preserves the team's program-insight/habit-adjustment handlers. See the recommendation lifecycle below.
+
+Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.service` and `npm run test:e2e --workspace=api -- --runInBand profiles.e2e-spec`. Integration tests use an isolated, paused AI queue to verify persistence/publication without requiring Y6 or a model.
 
 ### Life Areas, Habits & Check-ins
 
@@ -95,14 +124,96 @@ Served by NestJS (`apps/api`, default port `3001`). Every endpoint is protected 
 
 ### AI Coaching (`/ai`)
 
-- `GET /ai/recommendations`
+- `GET /ai/recommendations?lifeAreaId=<uuid>` — Pending suggestions grouped by visible life area, plus latest job status and manual-refresh cooldown
+- `POST /ai/recommendations/refresh` — 202; one generation per user per fixed ten-minute bucket, 429 after publication
 - `POST /ai/recommendations/:id/accept` — One-tap accept (creates `Habit` transactionally)
 - `POST /ai/recommendations/:id/dismiss`
-- `GET /ai/weekly-insight`
-- `POST /ai/weekly-insight/refresh`
+- `GET /ai/weekly-insight` — MEMBER only; current UTC ISO week's insight, otherwise latest earlier insight, plus this week's job
+- `POST /ai/weekly-insight/refresh` — MEMBER only; 202 `{ job }`, deduplicated by organization, user, and UTC ISO week
 - `GET /ai/adjustments`
 - `POST /ai/adjustments/:id/accept` — Forks/updates habit with `parentHabitId` lineage
 - `POST /ai/adjustments/:id/dismiss` — Dismisses and sets 14-day cooldown
 - `GET /ai/program-insights` (`@Roles('ORG_ADMIN', 'COACH')`)
 - `POST /ai/program-insights/generate` (`@Roles('ORG_ADMIN', 'COACH')`) — Rate-limited on-demand organization summary
 - `GET /ai/jobs/status` — Lightweight status polling for in-flight AI background jobs
+
+### Recommendation lifecycle (Y6)
+
+`RecommendationsModule` registers its handler through `AiHandlerRegistry` and reuses
+`AiCoachProvider` and `HabitsService.createHabit`. All recommendation reads and writes
+filter both organization and owner. Endpoints are restricted to MEMBER; coaches and
+admins do not own habits.
+
+The handler derives age in UTC from the birth date and sends only the coaching
+fields, up to 100 active habit titles, and up to 100 titles dismissed in the last
+30 days. It validates 3–5 suggestions for each default area using the shared Zod
+output and J1 frequency schemas. Contact details, notes, and raw birth dates never
+enter the prompt. Exact normalized duplicates, active titles, and recently
+dismissed titles are rejected and retried.
+
+The provider runs outside a database transaction. Before replacing pending rows,
+the handler locks the same user row as profile saves, rechecks the profile hash
+and exclusions, and checks for an already committed job batch or a newer batch.
+Superseding PENDING rows and inserting the new batch commit together. The nullable,
+indexed `AiRecommendation.aiJobId` link preserves batch identity across retries,
+including after every suggestion has been accepted or dismissed. Legacy rows
+remain valid. ACCEPTED/DISMISSED rows and existing habits remain untouched.
+
+Accept claims PENDING status, calls `HabitsService.createHabit` with that transaction,
+and saves `acceptedHabitId`. A creation failure rolls back the claim. Repeated or
+concurrent acceptance produces one habit; subsequent acceptance returns 409.
+Dismiss changes only PENDING status and its timestamp. Both actions return 404
+for another user's IDs and 409 for a processed suggestion.
+
+Manual refresh reserves a job inside a user-scoped transaction and publishes after
+commit. The idempotency key contains organization, user, and the ten-minute clock
+bucket. A concurrent caller may return 202 for the same unpublished reservation;
+it never creates a second job. Later requests in that bucket return 429. This is a
+fixed-window limit, not a rolling ten-minute interval. Publication failures return
+503; retrying repairs the existing reservation. List responses expose `latestJob`
+(including SUCCEEDED/FAILED) and `nextRefreshAt`, so clients do not infer success
+from a job merely disappearing from `/ai/jobs/status`.
+
+See [Y6 QA and frontend handoff](testing/Y6-manual-check.md) for response examples,
+migration instructions, and browser-console checks. The [Y7 browser guide](testing/Y7-manual-check.md) covers the suggestion cards.
+
+### Weekly coaching insight (Y8)
+
+`WeeklyInsightsModule` registers `WEEKLY_INSIGHT` through the existing handler
+registry. The handler reuses `DashboardService.getMemberAnalytics`,
+`weeklyAreaCompletion`, and `calculateStreak` from J2. The metrics window is the
+seven local calendar days ending on the job's creation date in the member's
+timezone. Only completion percentages, the computed weakest default area, and
+the longest current streak per area/unit reach the provider. Titles, notes,
+names, emails, profile fields, and identifiers are excluded.
+
+The logical key includes organization, user, and the UTC ISO Monday date, which
+also handles weeks spanning a calendar-year boundary. The existing database
+unique constraint `(userId, weekStartDate)` protects one persisted snapshot per
+week; every read/write additionally filters by organization and owner. The model
+runs outside the transaction, and a repeated delivery skips an already stored
+week. Validated output must contain 2–4 sentences and retain the computed weakest
+area. `metricsSnapshot` preserves the exact aggregate context used for generation.
+
+GET returns `{ weekStartDate, insight, latestJob }`. `insight` is the current
+week if available, otherwise the latest earlier week, otherwise null. `latestJob`
+belongs only to the current week's key and includes terminal status. POST returns
+202 `{ job }`; refreshing a completed week returns the same job and snapshot.
+Incomplete onboarding returns 422. A failed job may be explicitly reset and
+republished under a user-row lock, retaining its ID and weekly key; an actively
+finishing worker returns 409, and publication failure returns 503. Retries keep
+one result row. Other AI features retain their existing terminal-job policy.
+
+The `weekly-insight-schedule` queue upserts one BullMQ scheduler for Monday
+06:00 UTC. A sweep pages through active organizations and their onboarded MEMBERs,
+including personal workspaces. It uses the same per-week keys as manual requests,
+continues after individual publication failures, then throws to retry the sweep
+when necessary. The API/Redis must be running; delayed execution serves the current
+week without historical backfill. Production sweep registration/execution is
+suppressed during tests; scheduler tests use isolated Redis prefixes.
+
+The dashboard's shared `AiCard` shows the snapshot's weakest-area pill, paragraph,
+metrics dates, and Refresh insight action. SWR polls only its in-flight job,
+revalidates on completion, and handles failure/connection recovery. Later check-ins
+may change the live dashboard bars while this week's snapshot stays unchanged.
+See the [Y8 browser and API checks](testing/Y8-manual-check.md).

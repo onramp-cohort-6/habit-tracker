@@ -19,6 +19,7 @@ describe('DevLoginService', () => {
     organization: null,
     isConfirmed: true,
     onboardingCompleted: false,
+    timezone: 'UTC',
   };
 
   beforeEach(async () => {

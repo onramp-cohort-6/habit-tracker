@@ -12,6 +12,12 @@ import { CheckInsModule } from './check-ins/check-ins.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
 import { validateEnv } from './config/env';
+import { AiCoachingModule } from './ai-coaching/ai-coaching.module';
+import { ProgramInsightsModule } from './program-insights/program-insights.module';
+import { HabitAdjustmentsModule } from './habit-adjustments/habit-adjustments.module';
+import { ProfilesModule } from './profiles/profiles.module';
+import { RecommendationsModule } from './recommendations/recommendations.module';
+import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
 
 @Module({
   imports: [
@@ -29,6 +35,12 @@ import { validateEnv } from './config/env';
     HabitsModule,
     CheckInsModule,
     DashboardModule,
+    AiCoachingModule,
+    ProgramInsightsModule,
+    HabitAdjustmentsModule,
+    ProfilesModule,
+    RecommendationsModule,
+    WeeklyInsightsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

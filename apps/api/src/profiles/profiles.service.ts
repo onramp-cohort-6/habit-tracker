@@ -1,0 +1,179 @@
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { User, UserProfile } from '@repo/db';
+import type {
+  OnboardingCompleteRequest,
+  ProfileResponse,
+  ProfileUpdateRequest,
+  ProfileUpdateResponse,
+} from '@repo/contracts';
+import { AiJobsService } from '../ai-coaching/ai-jobs.service';
+import { PrismaService } from '../database/prisma.service';
+import { computeTriggerHash } from './trigger-hash';
+
+function requireOrganization(caller: User): string {
+  if (!caller.organizationId)
+    throw new ForbiddenException('An organization is required for a profile');
+  return caller.organizationId;
+}
+
+function toProfileResponse(
+  profile: UserProfile | null,
+  user: Pick<User, 'timezone' | 'onboardingCompleted'>,
+): ProfileResponse {
+  return {
+    dateOfBirth: profile?.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+    jobTitle: profile?.jobTitle ?? null,
+    goals: profile?.goals ?? [],
+    stressLevel: profile?.stressLevel ?? null,
+    sleepHours: profile?.sleepHours == null ? null : Number(profile.sleepHours),
+    timezone: user.timezone,
+    bio: profile?.bio ?? null,
+    phoneNumber: profile?.phoneNumber ?? null,
+    onboardingCompleted: user.onboardingCompleted,
+  };
+}
+
+@Injectable()
+export class ProfilesService {
+  private readonly logger = new Logger(ProfilesService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jobs: AiJobsService,
+  ) {}
+
+  async get(caller: User): Promise<ProfileResponse> {
+    const organizationId = requireOrganization(caller);
+    return this.prisma.withTenantContext(caller, async (tx) => {
+      const user = await tx.user.findFirst({
+        where: { id: caller.id, organizationId },
+      });
+      if (!user) throw new NotFoundException('Profile owner not found');
+      const profile = await tx.userProfile.findFirst({
+        where: { organizationId, userId: caller.id },
+      });
+      return toProfileResponse(profile, user);
+    });
+  }
+
+  update(
+    caller: User,
+    body: ProfileUpdateRequest,
+  ): Promise<ProfileUpdateResponse> {
+    return this.save(caller, body, false);
+  }
+
+  completeOnboarding(
+    caller: User,
+    body: OnboardingCompleteRequest,
+  ): Promise<ProfileUpdateResponse> {
+    return this.save(caller, body, true);
+  }
+
+  private async save(
+    caller: User,
+    body: ProfileUpdateRequest,
+    completeOnboarding: boolean,
+  ): Promise<ProfileUpdateResponse> {
+    const organizationId = requireOrganization(caller);
+    const scope = { organizationId, userId: caller.id };
+    const { timezone, ...fields } = body;
+    const result = await this.prisma.withTenantContext(caller, async (tx) => {
+      // Lock this user's row before reading the profile, serializing concurrent
+      // saves without locking another member. Profile/user/job writes commit together.
+      const updated = await tx.user.updateMany({
+        where: { id: caller.id, organizationId },
+        data: {
+          timezone,
+          onboardingCompleted: completeOnboarding ? true : undefined,
+          updatedAt: new Date(),
+        },
+      });
+      if (!updated.count)
+        throw new NotFoundException('Profile owner not found');
+      const previous = await tx.userProfile.findFirst({ where: scope });
+      const previousTriggers = {
+        jobTitle: previous?.jobTitle ?? null,
+        goals: previous?.goals ?? [],
+        stressLevel: previous?.stressLevel ?? null,
+      };
+      const triggerHash = computeTriggerHash({
+        jobTitle: body.jobTitle ?? previousTriggers.jobTitle,
+        goals: body.goals ?? previousTriggers.goals,
+        stressLevel: body.stressLevel ?? previousTriggers.stressLevel,
+      });
+      const hashChanged =
+        triggerHash !==
+        (previous?.triggerHash ?? computeTriggerHash(previousTriggers));
+      const data = {
+        ...fields,
+        dateOfBirth: body.dateOfBirth
+          ? new Date(`${body.dateOfBirth}T00:00:00.000Z`)
+          : undefined,
+        triggerHash,
+      };
+      const profile = await tx.userProfile.upsert({
+        where: { userId_organizationId: scope },
+        create: { ...scope, ...data },
+        update: data,
+      });
+      const user = await tx.user.findFirstOrThrow({
+        where: { id: caller.id, organizationId },
+      });
+      const idempotencyKey = `${caller.id}-${triggerHash}`;
+      const payload = { triggerHash };
+      const job =
+        completeOnboarding || hashChanged
+          ? await this.jobs.reserve(
+              'RECOMMENDATIONS',
+              organizationId,
+              caller.id,
+              payload,
+              idempotencyKey,
+              tx,
+            )
+          : await tx.aiJob.findFirst({
+              where: {
+                ...scope,
+                jobType: 'RECOMMENDATIONS',
+                idempotencyKey,
+                status: 'QUEUED',
+                bullmqJobId: null,
+              },
+            });
+      return {
+        profile: toProfileResponse(profile, user),
+        job,
+        payload,
+        idempotencyKey,
+      };
+    });
+
+    let refreshQueued = false;
+    if (result.job) {
+      try {
+        // A worker must not load the profile until the transaction has committed.
+        const job = await this.jobs.enqueue(
+          'RECOMMENDATIONS',
+          organizationId,
+          caller.id,
+          result.payload,
+          result.idempotencyKey,
+        );
+        refreshQueued = job.status === 'QUEUED' || job.status === 'PROCESSING';
+      } catch {
+        this.logger.warn(`Recommendation enqueue failed for user ${caller.id}`);
+        throw new ServiceUnavailableException(
+          'Profile saved, but recommendation refresh is unavailable. Retry this request.',
+        );
+      }
+    }
+    return { profile: result.profile, refreshQueued };
+  }
+}

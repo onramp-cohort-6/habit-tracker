@@ -388,6 +388,7 @@ model AiRecommendation {
   suggestedFrequencyConfig Json?
   status                   RecommendationStatus @default(PENDING)
   acceptedHabitId          String?
+  aiJobId                  String? // Durable batch identity for idempotent worker retries
   createdAt                DateTime             @default(now())
   updatedAt                DateTime             @updatedAt
 
@@ -396,12 +397,14 @@ model AiRecommendation {
   lifeArea      LifeArea     @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Cascade)
   // Single-column on purpose (SetNull); the service checks the habit's tenant
   acceptedHabit Habit?       @relation(fields: [acceptedHabitId], references: [id], onDelete: SetNull)
+  aiJob         AiJob?       @relation(fields: [aiJobId], references: [id], onDelete: SetNull)
 
   // Leading organizationId also covers the organizationId index
   @@index([organizationId, userId, status])
   @@index([userId])
   @@index([lifeAreaId])
   @@index([acceptedHabitId])
+  @@index([aiJobId])
   @@schema("public")
 }
 
@@ -461,6 +464,8 @@ model AiProgramInsight {
   activeMemberCount Int
   summaryMarkdown   String   @db.Text
   aggregateSnapshot Json
+  // The AiJob that wrote it. Unique so a redelivered job cannot store twice.
+  aiJobId           String?  @unique
   createdAt         DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -485,8 +490,9 @@ model AiJob {
   updatedAt      DateTime    @updatedAt
   processedAt    DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User?        @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User?              @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  recommendations AiRecommendation[]
 
   @@index([organizationId])
   @@index([userId])

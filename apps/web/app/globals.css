@@ -9,28 +9,20 @@ body {
   overflow-x: hidden;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
 @theme inline {
-  /* Font Family (Cadence design: Instrument Sans body, Plus Jakarta Sans headings) */
-  --font-sans:
-    var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-body:
-    var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-headline:
-    var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-display:
-    var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-sans);
+  --font-title: var(--font-sans);
+  --font-label: var(--font-sans);
+  --font-headline: var(--font-sans);
+  --font-display: var(--font-sans);
   --font-mono: var(--font-source-code-pro), ui-monospace, monospace;
 
   /* Border Radius */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: var(--radius);
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
@@ -69,37 +61,43 @@ a {
   --color-sidebar-ring: var(--sidebar-ring);
 
   /*
-   * Cadence design tokens (AI Studio design, src/index.css). The starter's
+   * Cadence design tokens (Docs/07, Step 1). The starter's
    * names (primary-base, gray-*, error, ...) are kept and point at the same
    * palette, so existing classes keep working.
    */
   --color-on-primary: #ffffff;
-  --color-primary-container: #dae2fd;
-  --color-on-primary-container: #131b2e;
+  --color-on-secondary: #ffffff;
+  --color-on-error: #ffffff;
+  --color-primary-container: #e8f5ef;
+  --color-on-primary-container: #176246;
   --color-secondary-container: #eaf1ff;
   --color-on-secondary-container: #213145;
   --color-surface: #f8fafc;
-  --color-on-surface: #0f172a;
+  --color-on-surface: var(--foreground);
   --color-surface-container-lowest: #ffffff;
   --color-surface-container-low: #f1f5f9;
   --color-surface-container: #e2e8f0;
-  --color-on-surface-variant: #64748b;
+  --color-on-surface-variant: var(--muted-foreground);
   --color-outline: #94a3b8;
-  --color-outline-variant: #e2e8f0;
+  --color-outline-variant: var(--border);
   --color-error-container: #ffedea;
   --color-on-error-container: #410002;
 
   /* Life areas */
-  --color-career: #3b82f6;
+  --color-area-career: var(--area-career);
+  --color-area-health: var(--area-health);
+  --color-area-social: var(--area-social);
+  --color-area-learning: var(--area-learning);
+  --color-career: var(--area-career);
   --color-career-container: #edf0ff;
   --color-on-career-container: #004395;
-  --color-health: #10b981;
+  --color-health: var(--area-health);
   --color-health-container: #beffdb;
   --color-on-health-container: #005236;
-  --color-social: #f59e0b;
+  --color-social: var(--area-social);
   --color-social-container: #ffeede;
   --color-on-social-container: #653e00;
-  --color-learning: #8b5cf6;
+  --color-learning: var(--area-learning);
   --color-learning-container: #f6edff;
   --color-on-learning-container: #5516be;
 
@@ -110,11 +108,11 @@ a {
   --color-ai-accent: #6d3bd7;
 
   /* Starter names, mapped onto the Cadence palette */
-  --color-primary-base: #0f172a;
-  --color-primary-400: #334155;
-  --color-primary-300: #94a3b8;
-  --color-primary-200: #e2e8f0;
-  --color-primary-100: #f1f5f9;
+  --color-primary-base: var(--primary);
+  --color-primary-400: #208661;
+  --color-primary-300: #74c9a9;
+  --color-primary-200: #b7e4d2;
+  --color-primary-100: var(--color-primary-container);
 
   --color-secondary-base: #505f76;
   --color-secondary-400: #64748b;
@@ -129,6 +127,7 @@ a {
   --color-warning: #f59e0b;
   --color-warning-dark: #653e00;
   --color-warning-light: #ffeede;
+  --color-stress-high: #ed7867;
 
   --color-error: #ba1a1a;
   --color-error-dark: #410002;
@@ -140,10 +139,10 @@ a {
   --color-gray-300: #e2e8f0;
   --color-gray-400: #cbd5e1;
   --color-gray-500: #94a3b8;
-  --color-gray-600: #64748b;
+  --color-gray-600: var(--muted-foreground);
   --color-gray-700: #334155;
   --color-gray-800: #1e293b;
-  --color-gray-900: #0f172a;
+  --color-gray-900: var(--foreground);
 
   --color-white: #ffffff;
   --color-orange: #f59e0b;
@@ -187,48 +186,76 @@ a {
   --text-mono-md--line-height: 18px;
   --text-mono-md--font-weight: 500;
 
+  /* Spacing shared with the AI Studio layouts. */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 40px;
+  --spacing-page-margin: 32px;
+
   /* Motion */
   --ease-state-change: ease-out;
   --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
   --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
-:root {
-  /* 8px base: rounded-sm 4px, rounded-md 6px, rounded-lg 8px, rounded-xl 12px, rounded-2xl 16px */
-  --radius: 0.5rem;
+@utility duration-state-change {
+  transition-duration: var(--duration-state-change);
+}
 
-  /* Light Theme (Cadence: navy primary on slate surfaces) */
+@utility duration-surface-enter {
+  transition-duration: var(--duration-surface-enter);
+}
+
+@utility duration-surface-exit {
+  transition-duration: var(--duration-surface-exit);
+}
+
+:root {
+  --duration-state-change: 120ms;
+  --duration-surface-enter: 220ms;
+  --duration-surface-exit: 150ms;
+  /* rounded-md 10px, rounded-lg 12px. */
+  --radius: 0.75rem;
+  --area-career: #3b82f6;
+  --area-health: #10b981;
+  --area-social: #f59e0b;
+  --area-learning: #8b5cf6;
+
+  /* Light theme */
   --background: #f8fafc;
-  --foreground: #0f172a;
+  --foreground: #111827;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: var(--foreground);
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #0f172a;
+  --popover-foreground: var(--foreground);
+  --primary: #27a376;
   --primary-foreground: #ffffff;
   --secondary: #f1f5f9;
   --secondary-foreground: #0f172a;
   --muted: #f1f5f9;
-  --muted-foreground: #64748b;
+  --muted-foreground: #687588;
   --accent: #f1f5f9;
   --accent-foreground: #0f172a;
   --destructive: #ba1a1a;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #0f172a;
+  --border: #e9eaec;
+  --input: var(--border);
+  --ring: var(--primary);
   --chart-1: #3b82f6;
   --chart-2: #10b981;
   --chart-3: #f59e0b;
   --chart-4: #8b5cf6;
   --chart-5: #6d3bd7;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #0f172a;
-  --sidebar-primary: #0f172a;
+  --sidebar: #fafafa;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f1f5f9;
-  --sidebar-accent-foreground: #0f172a;
-  --sidebar-border: #e2e8f0;
-  --sidebar-ring: #0f172a;
+  --sidebar-accent: var(--color-primary-container);
+  --sidebar-accent-foreground: var(--color-on-primary-container);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
 }
 
 .dark {
@@ -265,7 +292,31 @@ a {
   --sidebar-ring: #dae2fd;
 }
 
+@layer components {
+  /* Native range semantics keep the stress control labelled and keyboard accessible. */
+  .stress-slider {
+    @apply h-2 w-full cursor-pointer appearance-none rounded-full bg-gradient-to-r from-area-health/25 via-area-social/25 to-stress-high/25;
+  }
+  .stress-slider::-webkit-slider-thumb {
+    @apply size-4 appearance-none rounded-full border-2 border-current bg-card;
+  }
+  .stress-slider::-moz-range-thumb {
+    @apply size-4 rounded-full border-2 border-current bg-card;
+  }
+  .stress-slider:focus-visible {
+    @apply outline-2 outline-offset-4 outline-ring;
+  }
+  .stress-slider:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+}
+
 @layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
@@ -273,7 +324,7 @@ a {
     @apply bg-background text-foreground;
   }
 
-  /* Heading Styles - Plus Jakarta Sans */
+  /* Heading styles */
   h1,
   h2,
   h3,

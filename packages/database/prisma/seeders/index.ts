@@ -4,6 +4,7 @@ import {
   seedOrganizations,
   seedPersonalOrganizations,
 } from './seedOrganizations';
+import { seedTechCorpProgram } from './seedTechCorpProgram';
 
 async function main() {
   // Seed users first (org admins need to exist before organizations)
@@ -18,6 +19,9 @@ async function main() {
 
   // Personal signups own their own PERSONAL organization
   await seedPersonalOrganizations(prisma);
+
+  // Profiles, habits and check-ins for the demo walkthrough
+  await seedTechCorpProgram(prisma);
 }
 main()
   .then(async () => {

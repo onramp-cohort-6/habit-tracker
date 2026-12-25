@@ -11,7 +11,7 @@ type FormFieldProps = ComponentProps<typeof Input> & {
   optional?: boolean;
 };
 
-/** A labelled input with its validation message, used by the auth forms. */
+/** A labelled input with an accessible inline validation message. */
 export function FormField({
   id,
   label,

@@ -13,5 +13,6 @@ export const userResponseSchema = z.object({
   organization: userOrganizationResponseSchema.nullable(),
   isConfirmed: z.boolean(),
   onboardingCompleted: z.boolean(),
+  timezone: z.string(),
 });
 export type UserResponse = z.infer<typeof userResponseSchema>;

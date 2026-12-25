@@ -1,7 +1,7 @@
 import { PrismaClient } from '../../src/generated/prisma/client';
 import { createDefaultLifeAreas } from '../../src/life-areas';
 
-/** "TechCorp Solutions" → "techcorp-solutions" */
+/** "Green Energy Partners" → "green-energy-partners" */
 export function slugify(name: string): string {
   return name
     .toLowerCase()
@@ -22,9 +22,9 @@ interface OrganizationSeed {
 // Sample organizations with varied statuses
 const ORGANIZATIONS: OrganizationSeed[] = [
   {
-    name: 'TechCorp Solutions',
+    name: 'TechCorp Wellbeing Program',
     description:
-      'A leading technology company specializing in enterprise software solutions and cloud infrastructure.',
+      'Employee wellbeing program at TechCorp, an enterprise software company.',
     website: 'https://techcorp.example.com',
     status: 'ACTIVE',
     createdAt: new Date('2025-10-15'),
@@ -107,11 +107,11 @@ export async function seedOrganizations(prisma: PrismaClient) {
     }
 
     // Upsert on the creator (unique per organization) so the seed can be re-run.
-    // The update branch backfills the Cadence fields on orgs seeded before them.
+    // The update branch backfills the Cadence fields and current names on orgs seeded earlier.
     const slug = slugify(org.name);
     const createdOrg = await prisma.organization.upsert({
       where: { createdById: orgAdmin.id },
-      update: { type: 'ORGANIZATION', slug },
+      update: { type: 'ORGANIZATION', name: org.name, slug },
       create: {
         name: org.name,
         type: 'ORGANIZATION',
