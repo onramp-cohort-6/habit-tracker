@@ -42,6 +42,7 @@ describe('AI job lifecycle', () => {
   };
   const queue = {
     add: jest.fn<Promise<{ id: string }>, [string, AiQueueJob, JobsOptions]>(),
+    getJob: jest.fn(),
   };
 
   beforeEach(() => {
@@ -138,6 +139,46 @@ describe('AI job lifecycle', () => {
     await expect(
       jobs.enqueue('RECOMMENDATIONS', ORG, USER, {}, 'demo-key'),
     ).resolves.toMatchObject({ id: ID, bullmqJobId: 'demo-key' });
+  });
+
+  it('explicitly resets a failed job and republishes the same weekly identity', async () => {
+    await jobs.enqueue('WEEKLY_INSIGHT', ORG, USER, {}, 'weekly-key');
+    await jobs.fail(ID, ORG, new Error('Model offline'), true);
+    const removed = jest.fn().mockResolvedValue(undefined);
+    queue.getJob.mockResolvedValue({
+      getState: () => Promise.resolve('failed'),
+      remove: removed,
+    });
+    await jobs.resetFailed(row!, prisma as unknown as Prisma.TransactionClient);
+    expect(removed).toHaveBeenCalledTimes(1);
+    expect(prisma.aiJob.updateMany).toHaveBeenLastCalledWith({
+      where: { id: ID, organizationId: ORG, userId: USER, status: 'FAILED' },
+      data: {
+        status: 'QUEUED',
+        bullmqJobId: null,
+        attempts: 0,
+        lastError: null,
+        processedAt: null,
+      },
+    });
+    await jobs.enqueue('WEEKLY_INSIGHT', ORG, USER, {}, 'weekly-key');
+    expect(queue.add).toHaveBeenCalledTimes(2);
+    expect(row?.id).toBe(ID);
+  });
+
+  it('does not remove a job while its worker is still finishing', async () => {
+    await jobs.enqueue('WEEKLY_INSIGHT', ORG, USER, {}, 'weekly-key');
+    await jobs.fail(ID, ORG, new Error('Model offline'), true);
+    const removed = jest.fn();
+    queue.getJob.mockResolvedValue({
+      getState: () => Promise.resolve('active'),
+      remove: removed,
+    });
+    await expect(
+      jobs.resetFailed(row!, prisma as unknown as Prisma.TransactionClient),
+    ).rejects.toThrow(ConflictException);
+    expect(removed).not.toHaveBeenCalled();
+    expect(row?.status).toBe('FAILED');
   });
 
   it('does not reuse a key for another tenant, user, type or payload', async () => {

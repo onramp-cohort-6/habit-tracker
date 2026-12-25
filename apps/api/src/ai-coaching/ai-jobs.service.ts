@@ -112,6 +112,42 @@ export class AiJobsService {
     return { ...record, bullmqJobId: idempotencyKey };
   }
 
+  /** Explicit user retry; caller must serialize retries in its transaction. */
+  async resetFailed(
+    record: AiJob,
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    if (record.status !== 'FAILED')
+      throw new ConflictException('Only failed jobs can be retried');
+    const queued = await this.queue.getJob(record.idempotencyKey);
+    if (queued) {
+      if ((await queued.getState()) !== 'failed') {
+        throw new ConflictException(
+          'The worker is still finishing this job. Try again shortly.',
+        );
+      }
+      await queued.remove();
+    }
+    // Removing Redis first is safe if the transaction rolls back: a later
+    // explicit retry can repair a FAILED row with no Redis entry. After commit,
+    // normal enqueue repairs an unpublished QUEUED reservation after a crash.
+    await db.aiJob.updateMany({
+      where: {
+        id: record.id,
+        organizationId: record.organizationId,
+        userId: record.userId,
+        status: 'FAILED',
+      },
+      data: {
+        status: 'QUEUED',
+        bullmqJobId: null,
+        attempts: 0,
+        lastError: null,
+        processedAt: null,
+      },
+    });
+  }
+
   async inFlight(caller: User): Promise<AiJobStatusListResponse> {
     if (!caller.organizationId)
       throw new ForbiddenException('An organization is required for AI jobs');

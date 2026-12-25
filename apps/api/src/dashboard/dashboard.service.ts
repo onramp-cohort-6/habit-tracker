@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { User } from '@repo/db';
-import type { MemberDashboardResponse } from '@repo/contracts';
+import type { IsoDateString, MemberDashboardResponse } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
 import {
   fromDbDate,
@@ -25,9 +25,10 @@ export class DashboardService {
     return new Date();
   }
 
-  async getMemberDashboard(user: User): Promise<MemberDashboardResponse> {
+  /** Shared, PII-free inputs for J2 analytics and weekly coaching. */
+  async getMemberAnalytics(user: User, asOfDate?: IsoDateString) {
     const organizationId = requireOrganizationId(user);
-    const today = localDateFor(this.now(), user.timezone || 'UTC');
+    const today = asOfDate ?? localDateFor(this.now(), user.timezone || 'UTC');
 
     const [lifeAreaRows, habitRows, checkInRows] = await Promise.all([
       this.prisma.lifeArea.findMany({
@@ -72,6 +73,13 @@ export class DashboardService {
       checkInDate: fromDbDate(c.checkInDate),
       status: c.status,
     }));
+
+    return { today, lifeAreaRows, analyticsHabits, analyticsCheckIns };
+  }
+
+  async getMemberDashboard(user: User): Promise<MemberDashboardResponse> {
+    const { today, lifeAreaRows, analyticsHabits, analyticsCheckIns } =
+      await this.getMemberAnalytics(user);
 
     const activeHabits = analyticsHabits.filter((h) => !h.isArchived);
     const scheduledTodayIds = new Set(

@@ -152,7 +152,7 @@ export class StubAiCoachProvider implements AiCoachProvider {
     return Promise.resolve(
       weeklyInsightOutputSchema.parse({
         weakestLifeArea: ctx.weakestLifeArea,
-        summaryParagraph: `Your ${ctx.weakestLifeArea} completion was ${ctx.areaCompletionRates[ctx.weakestLifeArea]}% this week. Try one small action in this area and build from there. Rest days are part of a sustainable routine.`,
+        summaryParagraph: `Your ${ctx.weakestLifeArea} completion was ${ctx.areaCompletionRates[ctx.weakestLifeArea]}% over the past seven days. Try one small action in this area and build from there. Rest days are part of a sustainable routine.`,
       }),
     );
   }

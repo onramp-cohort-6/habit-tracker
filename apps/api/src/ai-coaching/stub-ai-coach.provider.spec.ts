@@ -75,6 +75,8 @@ describe('StubAiCoachProvider', () => {
     const rates = { career: 80, health: 75, social: 30, learning: 60 };
     const weekly = await provider.generateWeeklyInsight({
       weekStartDate: '2026-12-14',
+      periodStart: '2026-12-08',
+      periodEnd: '2026-12-14',
       areaCompletionRates: rates,
       weakestLifeArea: 'social',
       activeStreaks: [],

@@ -36,7 +36,7 @@ export class OllamaAiCoachProvider implements AiCoachProvider {
 
   generateWeeklyInsight(ctx: WeeklyInsightPromptContext) {
     return this.generate(
-      'Write a short encouraging weekly paragraph about the supplied weakest life area. Use the supplied metrics without recalculating them.',
+      'Write one encouraging paragraph of 2–4 sentences about the supplied weakest life area over periodStart through periodEnd. Return exactly the supplied weakestLifeArea key. Quote its supplied completion percentage without recalculating it. Active streaks are aggregate counts per life area, not habit titles. Suggest one small next step; do not invent personal details.',
       weeklyInsightPromptContextSchema.parse(ctx),
       weeklyInsightOutputSchema,
     );
