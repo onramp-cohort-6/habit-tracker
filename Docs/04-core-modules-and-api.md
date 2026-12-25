@@ -128,8 +128,8 @@ Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.
 - `POST /ai/recommendations/refresh` — 202; one generation per user per fixed ten-minute bucket, 429 after publication
 - `POST /ai/recommendations/:id/accept` — One-tap accept (creates `Habit` transactionally)
 - `POST /ai/recommendations/:id/dismiss`
-- `GET /ai/weekly-insight`
-- `POST /ai/weekly-insight/refresh`
+- `GET /ai/weekly-insight` — MEMBER only; current UTC ISO week's insight, otherwise latest earlier insight, plus this week's job
+- `POST /ai/weekly-insight/refresh` — MEMBER only; 202 `{ job }`, deduplicated by organization, user, and UTC ISO week
 - `GET /ai/adjustments`
 - `POST /ai/adjustments/:id/accept` — Forks/updates habit with `parentHabitId` lineage
 - `POST /ai/adjustments/:id/dismiss` — Dismisses and sets 14-day cooldown
@@ -175,4 +175,45 @@ fixed-window limit, not a rolling ten-minute interval. Publication failures retu
 from a job merely disappearing from `/ai/jobs/status`.
 
 See [Y6 QA and frontend handoff](testing/Y6-manual-check.md) for response examples,
-migration instructions, and browser-console checks before the Y7 cards are built.
+migration instructions, and browser-console checks. The [Y7 browser guide](testing/Y7-manual-check.md) covers the suggestion cards.
+
+### Weekly coaching insight (Y8)
+
+`WeeklyInsightsModule` registers `WEEKLY_INSIGHT` through the existing handler
+registry. The handler reuses `DashboardService.getMemberAnalytics`,
+`weeklyAreaCompletion`, and `calculateStreak` from J2. The metrics window is the
+seven local calendar days ending on the job's creation date in the member's
+timezone. Only completion percentages, the computed weakest default area, and
+the longest current streak per area/unit reach the provider. Titles, notes,
+names, emails, profile fields, and identifiers are excluded.
+
+The logical key includes organization, user, and the UTC ISO Monday date, which
+also handles weeks spanning a calendar-year boundary. The existing database
+unique constraint `(userId, weekStartDate)` protects one persisted snapshot per
+week; every read/write additionally filters by organization and owner. The model
+runs outside the transaction, and a repeated delivery skips an already stored
+week. Validated output must contain 2–4 sentences and retain the computed weakest
+area. `metricsSnapshot` preserves the exact aggregate context used for generation.
+
+GET returns `{ weekStartDate, insight, latestJob }`. `insight` is the current
+week if available, otherwise the latest earlier week, otherwise null. `latestJob`
+belongs only to the current week's key and includes terminal status. POST returns
+202 `{ job }`; refreshing a completed week returns the same job and snapshot.
+Incomplete onboarding returns 422. A failed job may be explicitly reset and
+republished under a user-row lock, retaining its ID and weekly key; an actively
+finishing worker returns 409, and publication failure returns 503. Retries keep
+one result row. Other AI features retain their existing terminal-job policy.
+
+The `weekly-insight-schedule` queue upserts one BullMQ scheduler for Monday
+06:00 UTC. A sweep pages through active organizations and their onboarded MEMBERs,
+including personal workspaces. It uses the same per-week keys as manual requests,
+continues after individual publication failures, then throws to retry the sweep
+when necessary. The API/Redis must be running; delayed execution serves the current
+week without historical backfill. Production sweep registration/execution is
+suppressed during tests; scheduler tests use isolated Redis prefixes.
+
+The dashboard's shared `AiCard` shows the snapshot's weakest-area pill, paragraph,
+metrics dates, and Refresh insight action. SWR polls only its in-flight job,
+revalidates on completion, and handles failure/connection recovery. Later check-ins
+may change the live dashboard bars while this week's snapshot stays unchanged.
+See the [Y8 browser and API checks](testing/Y8-manual-check.md).

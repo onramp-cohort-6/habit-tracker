@@ -17,6 +17,7 @@ import { ProgramInsightsModule } from './program-insights/program-insights.modul
 import { HabitAdjustmentsModule } from './habit-adjustments/habit-adjustments.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
+import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { RecommendationsModule } from './recommendations/recommendations.module'
     HabitAdjustmentsModule,
     ProfilesModule,
     RecommendationsModule,
+    WeeklyInsightsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

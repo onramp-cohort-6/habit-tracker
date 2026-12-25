@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Flame, Plus, Sparkles } from 'lucide-react';
+import { Flame, Plus } from 'lucide-react';
 import type { HeatmapIntensityLevel } from '@repo/contracts';
 import { getLifeAreaStyle } from '@/components/brand/life-areas';
+import { WeeklyInsightCard } from '@/components/dashboard/weekly-insight-card';
 import {
   formatLongDate,
   formatShortDate,
@@ -333,29 +334,12 @@ export default function DashboardPage() {
               </article>
             </section>
 
-            {/* 2. Reserved AI Weekly Coaching Insight slot (OHT-32 / Y8) */}
+            {/* 2. Weekly coaching from the same J2 analytics as the bars below. */}
             <section
               id="ai-weekly-insight-slot"
               aria-label="AI Weekly Coaching Insight"
             >
-              <article className="flex flex-col gap-3 rounded-md border border-ai-border bg-gradient-to-r from-ai-surface to-ai-surface-end p-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-ai-border bg-surface-container-lowest px-2.5 py-1 text-ai-accent">
-                    <Sparkles className="h-[15px] w-[15px]" aria-hidden />
-                    <span className="font-body text-label-sm">
-                      AI Weekly Coaching Insight · Past 7 Days
-                    </span>
-                  </span>
-                  <span className="rounded-full bg-surface-container-lowest/80 px-2.5 py-0.5 font-body text-label-sm text-on-surface-variant">
-                    Coming soon
-                  </span>
-                </div>
-                <p className="max-w-4xl font-body text-body-md text-pretty text-on-surface-variant">
-                  Your personalised weekly coaching summary will highlight your
-                  strongest momentum and gently nudge the life area that needs
-                  attention most.
-                </p>
-              </article>
+              <WeeklyInsightCard />
             </section>
 
             {/* 3. Two-Column Analytics Row */}

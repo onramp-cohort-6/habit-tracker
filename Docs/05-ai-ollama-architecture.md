@@ -103,6 +103,15 @@ export interface AiCoachProvider {
 
 ## Local Setup
 
+Y8 adds the weekly handler and dashboard card, with no new environment settings
+or migration. A BullMQ Job Scheduler in `weekly-insight-schedule` runs Monday
+06:00 UTC and enqueues onboarded members in active organizations. Scheduled and
+manual requests share the organization/user/UTC-week key and one immutable weekly
+snapshot. The API can explicitly retry a failed weekly job under the owner's lock;
+ordinary enqueue still does not replay terminal jobs. See the
+[weekly lifecycle](04-core-modules-and-api.md#weekly-coaching-insight-y8) and
+[Y8 QA guide](testing/Y8-manual-check.md) for timezone, snapshot, and retry semantics.
+
 Run `npm run setup` and `npm run dev` as usual. `AI_PROVIDER=stub` is the default: no Ollama process, GPU, embedding model, or external API key is required for tests and demos.
 
 For an existing native Ollama installation:
@@ -159,7 +168,7 @@ This reduces prompt-injection risk; it is not an authorization boundary or a gua
 All prompt contexts, outputs, queue references, and polling responses are exported from `@repo/contracts`. Providers validate inputs and model outputs; unknown context fields are rejected. Only handlers should assemble prompts from tenant-scoped records. Do not send dates of birth, email addresses, IDs, notes, or entire database records to the provider.
 
 - `RecommendationPromptContext`: derived age, job title, goals, stress, sleep, active habit titles, and dismissed titles. `RecommendationSet.recommendations` contains **career / health / social / learning**, each with 3–5 `{ title, rationale, frequency }` suggestions.
-- `WeeklyInsightPromptContext`: ISO week-start date, completion percentages for all four areas, the already calculated weakest area, and `{ title, count, unit }` active streaks. Output is `{ weakestLifeArea, summaryParagraph }`. Analytics stay outside the provider.
+- `WeeklyInsightPromptContext`: UTC ISO week-start date, local trailing-seven-day `periodStart`/`periodEnd`, completion percentages for all four areas, the already calculated weakest area, and `{ lifeArea, count, unit }` aggregate active streaks (longest per area/unit, at most eight). No habit titles, notes, names, emails, identifiers, or profile fields reach the provider. Output is `{ weakestLifeArea, summaryParagraph }`, constrained to one paragraph of 2–4 sentences, at most 1,200 characters. Analytics stay outside the provider.
 - `HabitAdjustmentPromptContext` / `HabitAdjustmentOutput` are **provisional for Jeffry**. The current shape covers the habit title/frequency, scheduled misses, stress, sleep, and a suggested title/frequency/rationale.
 - `ProgramInsightPromptContext` / `ProgramInsightOutput` are **provisional for Fadel**. They accept reporting dates, participation, completion delta, four area rates, and an active-member count of at least five; output is `{ summaryMarkdown }`. The handler must calculate eligible aggregates and enforce the privacy threshold before calling the provider. Schema validation alone cannot establish anonymity.
 

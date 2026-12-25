@@ -19,6 +19,8 @@ describe('OllamaAiCoachProvider', () => {
   );
   const context = {
     weekStartDate: '2026-12-14',
+    periodStart: '2026-12-08',
+    periodEnd: '2026-12-14',
     areaCompletionRates: { career: 80, health: 75, social: 30, learning: 60 },
     weakestLifeArea: 'social' as const,
     activeStreaks: [],
@@ -58,7 +60,8 @@ describe('OllamaAiCoachProvider', () => {
   it('sends a structured JSON schema and validates the result', async () => {
     const output = {
       weakestLifeArea: 'social',
-      summaryParagraph: 'Try one small social habit this week.',
+      summaryParagraph:
+        'Your social completion was 30% over the past seven days. Try one small social habit this week.',
     };
     fetchMock.mockResolvedValue(
       new Response(
