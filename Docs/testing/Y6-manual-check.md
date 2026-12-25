@@ -25,8 +25,9 @@ It does not reset data or alter accepted habits.
    email, open the magic link in Mailpit at <http://localhost:8025>, and complete
    the onboarding wizard.
 2. The API queues recommendations immediately. The stub normally finishes too
-   quickly to observe the refresh banner. Y7 owns the suggestion cards; until
-   then, inspect Y6's responses using the browser console on localhost:3000.
+   quickly to observe the refresh banner. The Y7 page displays the resulting
+   cards automatically; see [browser checks](Y7-manual-check.md). To inspect the
+   API responses directly, use the browser console on localhost:3000.
 3. Define this local helper in DevTools:
 
    ```js
