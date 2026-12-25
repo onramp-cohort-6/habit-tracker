@@ -1,6 +1,6 @@
 # 5. Ollama-Ready AI Architecture
 
-The AI backbone in `apps/api/src/ai-coaching/` provides interchangeable **stub** and **Ollama** providers backed by Zod v4 structured JSON contracts (`@repo/contracts`), Redis + BullMQ (`ai-coaching` queue), and PostgreSQL `AiJob` tracking. Y2 implements this infrastructure; Y3 adds the shared delimited prompt builder and verifies real local recommendations. Feature handlers, triggers, and result persistence in the flow below belong to the follow-up tickets.
+The AI backbone in `apps/api/src/ai-coaching/` provides interchangeable **stub** and **Ollama** providers backed by Zod v4 structured JSON contracts (`@repo/contracts`), Redis + BullMQ (`ai-coaching` queue), and PostgreSQL `AiJob` tracking. Y2 implements this infrastructure; Y3 adds the shared delimited prompt builder and verifies real local recommendations. Y4 supplies profile triggers and Y6 now registers the recommendation handler and persists results. See [recommendation lifecycle and endpoints](04-core-modules-and-api.md#recommendation-lifecycle-y6) for batch idempotency, stale-output guards, acceptance, dismissal, and manual-refresh semantics.
 
 ---
 

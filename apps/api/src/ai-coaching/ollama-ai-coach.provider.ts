@@ -28,7 +28,7 @@ export class OllamaAiCoachProvider implements AiCoachProvider {
 
   generateRecommendations(ctx: RecommendationPromptContext) {
     return this.generate(
-      'Suggest 3 concise habits for each life area. Exclude active and dismissed titles. Scale effort to stress and sleep.',
+      'Suggest 3 concise habits for each life area with distinct titles and one-line rationales. Exclude active and dismissed titles. Scale effort to stress and sleep.',
       recommendationPromptContextSchema.parse(ctx),
       recommendationSetSchema,
     );
