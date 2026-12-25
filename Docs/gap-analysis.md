@@ -1,0 +1,57 @@
+# Cadence — Documentation vs. Implementation Gap Analysis
+
+Most of what is documented in `Docs/` is implemented: passwordless Magic-Link auth, organization approval and invites, onboarding and profiles, habits and check-ins, member and coach dashboards with k-anonymity, all five AI coaching features, PostgreSQL RLS migration, API e2e test suites, and CI quality gates.
+
+This document tracks the remaining gaps and docs-vs-code discrepancies as of commit `3069d45` (`jeffry` / `main`).
+
+---
+
+## 1. Missing Features, Endpoints & UI
+
+- **Private Life Areas (`POST /life-areas` & `PATCH /life-areas/:id/archive`)**
+  - Documented in [04-core-modules-and-api.md](./04-core-modules-and-api.md#life-areas-habits--check-ins) and [03-data-model.md](./03-data-model.md#critical-indexing-integrity--prisma-7-conventions). The Prisma schema already supports `LifeArea.userId` and `isArchived`.
+  - [life-areas.controller.ts](../apps/api/src/habits/life-areas.controller.ts) currently exposes only `GET /life-areas`.
+  - `packages/contracts/src/life-areas/` has no create or archive schemas.
+  - There is no web UI to add or archive private life areas.
+- **Settings Page (`/settings`)**
+  - Listed in [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md#turborepo-monorepo-layout-bootcamp-starter-skeleton) and linked from [app-sidebar.tsx](../apps/web/components/app-sidebar.tsx).
+  - [settings/page.tsx](<../apps/web/app/(authenticated)/settings/page.tsx>) is still a `"Coming Soon"` placeholder.
+- **Weekly Scheduled AI Program Insights**
+  - [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md#trigger--lifecycle-rules-for-all-5-ai-features) specifies _"Weekly org schedule or Coach 'Generate Summary' (rate-limited)"_.
+  - [program-insights.service.ts](../apps/api/src/program-insights/program-insights.service.ts) implements the rate-limited on-demand `POST /ai/program-insights/generate` endpoint, but unlike `weekly-insights` and `habit-adjustments`, there is no BullMQ weekly scheduler for organization program insights.
+- **`FULL_HABITS` Sharing Scope**
+  - Documented in [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md#member-sharing-consent) and defined in [schema.prisma](../packages/database/prisma/schema.prisma) plus RLS policies.
+  - Explicitly not offered yet in [sharing-scope.schema.ts](../packages/contracts/src/sharing-consent/sharing-scope.schema.ts). Only `NONE` and `SUMMARY_ONLY` are surfaced in the UI and [organization-dashboard.service.ts](../apps/api/src/dashboard/organization-dashboard.service.ts).
+
+---
+
+## 2. Incomplete Layer 2 RLS Coverage
+
+Application-layer `organizationId` filtering (Layer 1) is in place, but PostgreSQL Row-Level Security (Layer 2) described in [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md#layer-2-postgresql-row-level-security-rls-via-prisma-transactions) is not applied everywhere:
+
+- **Org-scoped tables missing RLS policies** in [20261220125512_rls_policies/migration.sql](../packages/database/prisma/migrations/20261220125512_rls_policies/migration.sql):
+  - `LifeArea`
+  - `OrganizationInvite`
+- **Services querying `this.prisma` directly instead of `withTenantContext`** (which switches to the `cadence_app` RLS role):
+  - [dashboard.service.ts](../apps/api/src/dashboard/dashboard.service.ts) (`getMemberAnalytics`)
+  - [sharing-consent.service.ts](../apps/api/src/sharing-consent/sharing-consent.service.ts)
+  - [organization-invites.service.ts](../apps/api/src/organizations/organization-invites.service.ts)
+  - [ai-jobs.service.ts](../apps/api/src/ai-coaching/ai-jobs.service.ts) (`reserve`, `enqueue`, `inFlight`)
+
+---
+
+## 3. Missing Browser E2E Tests
+
+[member-journey.spec.ts](../apps/web/e2e/member-journey.spec.ts) covers the new-member journey (personal signup → Mailpit magic link → onboarding → accept suggestion → check-in → dashboard). Two Playwright E2E specs listed in [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md#testing-strategy-tdd--80-coverage-target) are not yet present in `apps/web/e2e/`:
+
+- [ ] Profile change (`stressLevel` / `goals` / `jobTitle`) triggering recommendation auto-refresh in the UI.
+- [ ] Organization coach login verifying the anonymised aggregate view with zero private member leakage.
+
+---
+
+## 4. Minor Cleanup & Docs-vs-Code Drift
+
+- **Duplicate frequency schemas**: [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md#shared-contracts-and-handoffs) notes keeping one shared frequency contract, but both [frequency.schema.ts](../packages/contracts/src/habits/frequency.schema.ts) (`frequencyConfig: null | optional`) and [habit-frequency.schema.ts](../packages/contracts/src/habits/habit-frequency.schema.ts) (`frequencyConfig: {}`) exist side-by-side.
+- **Unchecked open items in [Docs/README.md](./README.md#design-decisions--open-items)**: Both _Habit Adjustment Rule_ and _Sharing with Coach_ remain unchecked even though both are implemented ([adjustment-evaluator.ts](../apps/api/src/habit-adjustments/adjustment-evaluator.ts) uses 3 missed scheduled days in 7d or `< 40%` over 14d; sharing is all-or-nothing `NONE` vs. `SUMMARY_ONLY`).
+- **Stale database name**: [01-system-architecture.md](./01-system-architecture.md#docker-compose-infrastructure) says `POSTGRES_DB: cadence`, while [docker-compose.yml](../docker-compose.yml) uses `bootcamp_starter`.
+- **Stale provisional labels**: [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md#shared-contracts-and-handoffs) still refers to the `HabitAdjustment` and `ProgramInsight` contracts as provisional even though both features are implemented.

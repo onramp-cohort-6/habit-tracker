@@ -55,7 +55,14 @@
     },
     "test:browser": {
       "cache": false,
-      "env": ["CI", "APP_URL", "MAILPIT_URL", "PLAYWRIGHT_CHANNEL", "SLOW_MO"]
+      "env": [
+        "CI",
+        "APP_URL",
+        "MAILPIT_URL",
+        "PLAYWRIGHT_CHANNEL",
+        "SLOW_MO",
+        "RECORD_VIDEO"
+      ]
     },
     "dev": {
       "dependsOn": ["^build", "^db:generate", "^db:build"],

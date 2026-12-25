@@ -20,6 +20,11 @@ export default defineConfig({
   use: {
     baseURL: process.env.APP_URL ?? 'http://localhost:3000',
     channel: process.env.PLAYWRIGHT_CHANNEL,
+    viewport: { width: 1280, height: 720 },
+    video:
+      process.env.RECORD_VIDEO === '1'
+        ? { mode: 'on', size: { width: 1280, height: 720 } }
+        : 'off',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: { slowMo: Number(process.env.SLOW_MO ?? 0) },
