@@ -7,7 +7,7 @@ import {
   type RegisterOrganizationRequest,
 } from '@repo/contracts';
 import { useAuth } from '@/hooks/use-auth';
-import { FormField } from './form-field';
+import { FormField } from '@/components/forms/form-field';
 import { SubmitButton, toastAuthError } from './submit-button';
 
 export function OrganizationSignupForm({

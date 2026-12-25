@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerRequestSchema, type RegisterRequest } from '@repo/contracts';
 import { useAuth } from '@/hooks/use-auth';
-import { FormField } from './form-field';
+import { FormField } from '@/components/forms/form-field';
 import { SubmitButton, toastAuthError } from './submit-button';
 
 type PersonalSignupFormProps = {
