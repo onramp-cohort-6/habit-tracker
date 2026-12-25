@@ -41,7 +41,8 @@ checkout, run `npm run setup` first. Ollama is optional for these forms; use
    suggestions…** when the API returns `refreshQueued: true`.
 4. Open **View suggestions**. While a RECOMMENDATIONS job is queued or running,
    the page displays **Refreshing suggestions…** and polls GET `/ai/jobs/status`
-   every two seconds. Other AI job types do not show this banner.
+   every three seconds, stopping when it finishes. Other AI job types do not
+   keep recommendation polling running.
 5. Sign in as an organization MEMBER. The profile mounts Fadel's **Coach
    Visibility & Privacy** card, with its existing consent behavior. Personal
    members, coaches, and admins do not mount that card.
@@ -50,14 +51,13 @@ checkout, run `npm run setup` first. Ollama is optional for these forms; use
 7. Check at a 390px mobile viewport: the wizard and editor fit without horizontal
    scrolling; fields, chips, slider, and actions remain usable.
 
-## Recommendation dependency
+## Recommendations
 
-Y5 submits the Y4 endpoints and shows real in-flight queue status. Y6 now generates
-and persists recommendations and exposes GET `/ai/recommendations`. Suggestion
-cards and their actions remain Y7 frontend work, so the page still has its
-placeholder. Use the [Y6 API checks](Y6-manual-check.md) to inspect results in the
-meantime. Leaving the in-flight list does **not** prove successful generation;
-the results endpoint also exposes the latest job's terminal status.
+Y5 submits the Y4 endpoints; Y6 generates and persists recommendations; Y7 renders
+the suggestion cards and their actions. Follow the [Y7 browser checks](Y7-manual-check.md)
+for the complete flow or the [Y6 API checks](Y6-manual-check.md) for endpoint checks.
+Leaving the in-flight list does **not** prove successful generation; the results
+endpoint also exposes the latest job's terminal status.
 
 ## Verification performed
 

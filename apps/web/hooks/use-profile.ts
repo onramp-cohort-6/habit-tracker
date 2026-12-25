@@ -1,6 +1,6 @@
 'use client';
 
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import type {
   OnboardingCompleteRequest,
   ProfileResponse,
@@ -12,6 +12,7 @@ import { apiPost, apiPut, fetcher, type ApiError } from '@/lib/api';
 
 export function useProfile() {
   const { user, mutate: mutateUser } = useUser();
+  const { mutate: mutateCache } = useSWRConfig();
   // Include identity so switching accounts cannot reuse another user's profile.
   const { data, error, isLoading, mutate } = useSWR<ProfileResponse, ApiError>(
     user && user.role !== 'SUPER_ADMIN' ? ['/profile', user.id] : null,
@@ -30,6 +31,16 @@ export function useProfile() {
         },
       { revalidate: false },
     );
+    if (result.refreshQueued) {
+      void mutateCache(
+        (key) =>
+          Array.isArray(key) &&
+          key[0] === '/ai/recommendations' &&
+          key[1] === user?.id,
+        undefined,
+        { revalidate: true },
+      );
+    }
     return result;
   }
 
