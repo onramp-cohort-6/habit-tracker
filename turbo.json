@@ -53,6 +53,10 @@
         "OLLAMA_TIMEOUT_MS"
       ]
     },
+    "test:browser": {
+      "cache": false,
+      "env": ["CI", "APP_URL", "MAILPIT_URL", "PLAYWRIGHT_CHANNEL", "SLOW_MO"]
+    },
     "dev": {
       "dependsOn": ["^build", "^db:generate", "^db:build"],
       "cache": false,

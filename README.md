@@ -34,6 +34,31 @@ npm run dev     # starts Next.js web (:3000) + NestJS API (:3001) + Mailpit (:80
 - **API**: <http://localhost:3001>
 - **Mailpit (dev emails & magic links)**: <http://localhost:8025>
 
+## Run the demo
+
+`npm run setup` also seeds the demo: the **TechCorp Wellbeing Program** (8 members with six weeks of check-ins, a coach and an org admin), a personal user, a super admin, and two organizations waiting for approval. After `npm run dev`, open <http://localhost:3000/login> and pick an account under **Quick preview workspaces**:
+
+| Account                        | Role        | What to look at                                               |
+| :----------------------------- | :---------- | :------------------------------------------------------------ |
+| `member@techcorp.example.com`  | Member      | Today, dashboard, AI suggestions, sharing with the coach      |
+| `coach@techcorp.example.com`   | Coach       | Anonymised program charts, opt-in summaries, program insights |
+| `admin@techcorp.example.com`   | Org admin   | The coach console, plus inviting coaches and members          |
+| `personal@example.com`         | Personal    | A private one-person workspace                                |
+| `admin@bootcamp-starter.local` | Super admin | Approving **HealthFirst Medical Group**                       |
+
+Follow the [5-minute demo script](./Docs/demo-script.md) for the full walkthrough. `npm run db:seed` can be re-run at any time: it tops the check-ins up to today and deletes nothing.
+
+### Browser tests
+
+With `npm run dev` running and `AI_PROVIDER=stub`, one Playwright test covers signup, magic link, onboarding, accepting a suggestion, checking in and the dashboard:
+
+```bash
+npx playwright install chromium     # once
+npm run test:browser                # add -- --headed to watch
+```
+
+Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome instead of the download, and `SLOW_MO=600` to slow it down. The test reads the sign-in email from Mailpit, so start the API with `SMTP_HOST=""` if `apps/api/.env` has real SMTP credentials.
+
 ## Local AI (Optional)
 
 `npm run setup` starts only the core services; it does not start Ollama or download models. Development and CI use `AI_PROVIDER=stub` by default.

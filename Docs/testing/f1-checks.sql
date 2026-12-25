@@ -16,7 +16,7 @@ FROM "Organization" o JOIN "User" u ON u.id = o."createdById" ORDER BY o.type, o
 \echo '--- 5. life areas of one org'
 SELECT la.key, la.name, la."colorHex", la."sortOrder", la."isDefault", la."userId"
 FROM "LifeArea" la JOIN "Organization" o ON o.id = la."organizationId"
-WHERE o.name = 'TechCorp Solutions' ORDER BY la."sortOrder";
+WHERE o.name = 'TechCorp Wellbeing Program' ORDER BY la."sortOrder";
 \echo '--- 6. delete rules'
 SELECT conrelid::regclass AS "table", conname AS foreign_key,
   CASE confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'r' THEN 'RESTRICT' WHEN 'a' THEN 'NO ACTION' WHEN 'n' THEN 'SET NULL' END AS on_delete
@@ -40,7 +40,7 @@ WHERE u.email = 'member@techcorp.example.com' AND la."organizationId" = u."organ
 ROLLBACK;
 \echo '--- T4 delete an org that has members (expect FK error)'
 BEGIN;
-DELETE FROM "Organization" WHERE name = 'TechCorp Solutions';
+DELETE FROM "Organization" WHERE name = 'TechCorp Wellbeing Program';
 ROLLBACK;
 \echo '--- T5 delete a personal account (expect its personal org gone)'
 BEGIN;
