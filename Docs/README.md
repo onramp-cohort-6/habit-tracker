@@ -14,6 +14,8 @@ System architecture and technical design for **Cadence**, a multi-tenant, AI-coa
 | 6   | [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md)   | `bootcamp-starter` Turborepo monorepo layout, conventions, CI quality gates, Jest + Supertest + Playwright testing strategy, and key risks & mitigations                                         |
 | 7   | [07-ui-stitch-prompts.md](./07-ui-stitch-prompts.md)                 | Google Stitch UI design prompts branded for **Cadence** with passwordless Magic-Link auth                                                                                                        |
 
+To present the app, follow the [5-minute demo script](./demo-script.md).
+
 ---
 
 ## Design Decisions & Open Items
