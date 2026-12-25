@@ -19,6 +19,7 @@ import { AiHandlerRegistry } from '../src/ai-coaching/ai-handler-registry.servic
 import { AI_COACHING_QUEUE } from '../src/ai-coaching/ai-coaching.constants';
 import { AI_COACH_PROVIDER } from '../src/ai-coaching/ai-coach.provider';
 import { StubAiCoachProvider } from '../src/ai-coaching/stub-ai-coach.provider';
+import { RecommendationsHandler } from '../src/recommendations/recommendations.handler';
 
 describe('AI coaching backbone (e2e)', () => {
   let app: INestApplication<App>;
@@ -76,6 +77,9 @@ describe('AI coaching backbone (e2e)', () => {
   beforeAll(async () => {
     // A distinct prefix prevents another local API worker from consuming test jobs.
     const fixture = await Test.createTestingModule({ imports: [AppModule] })
+      // Isolate queue lifecycle tests from the feature handler registered in AppModule.
+      .overrideProvider(RecommendationsHandler)
+      .useValue({})
       .overrideProvider(AI_COACH_PROVIDER)
       .useValue(new StubAiCoachProvider())
       .overrideProvider(getQueueToken(AI_COACHING_QUEUE))

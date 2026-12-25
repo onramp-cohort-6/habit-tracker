@@ -100,7 +100,7 @@ Profile fields, user timezone/onboarding state, and any requested `AiJob` reserv
 
 `refreshQueued` is true when this request publishes or reuses a `QUEUED`/`PROCESSING` refresh. It is false for unchanged triggers and unrelated edits unless an unpublished refresh is being repaired. The same key never reruns a terminal job: returning to an already processed hash can therefore return false. Completing onboarding explicitly requests a refresh even when the trigger fields are unchanged; the same-key deduplication still applies.
 
-`GET /auth/me` already exposes `onboardingCompleted` and `timezone`; Y4 preserves those fields and verifies they reflect onboarding saves. Web onboarding/profile forms and redirect behavior belong to Y5. The `RECOMMENDATIONS` handler and result persistence belong to Y6: its handler should parse `recommendationJobPayloadSchema`, load the caller's tenant-scoped profile, and compare the payload hash with the current profile hash before generating/storing stale results. Y4 does not register a placeholder handler or alter the team's program-insight/habit-adjustment handlers.
+`GET /auth/me` already exposes `onboardingCompleted` and `timezone`; Y4 preserves those fields and verifies they reflect onboarding saves. Web onboarding/profile forms and redirect behavior belong to Y5. Y6 registers the `RECOMMENDATIONS` handler, parses `recommendationJobPayloadSchema`, and compares the requested hash with the current tenant-scoped profile before generation and persistence. It preserves the team's program-insight/habit-adjustment handlers. See the recommendation lifecycle below.
 
 Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.service` and `npm run test:e2e --workspace=api -- --runInBand profiles.e2e-spec`. Integration tests use an isolated, paused AI queue to verify persistence/publication without requiring Y6 or a model.
 
@@ -124,7 +124,8 @@ Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.
 
 ### AI Coaching (`/ai`)
 
-- `GET /ai/recommendations`
+- `GET /ai/recommendations?lifeAreaId=<uuid>` — Pending suggestions grouped by visible life area, plus latest job status and manual-refresh cooldown
+- `POST /ai/recommendations/refresh` — 202; one generation per user per fixed ten-minute bucket, 429 after publication
 - `POST /ai/recommendations/:id/accept` — One-tap accept (creates `Habit` transactionally)
 - `POST /ai/recommendations/:id/dismiss`
 - `GET /ai/weekly-insight`
@@ -135,3 +136,43 @@ Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.
 - `GET /ai/program-insights` (`@Roles('ORG_ADMIN', 'COACH')`)
 - `POST /ai/program-insights/generate` (`@Roles('ORG_ADMIN', 'COACH')`) — Rate-limited on-demand organization summary
 - `GET /ai/jobs/status` — Lightweight status polling for in-flight AI background jobs
+
+### Recommendation lifecycle (Y6)
+
+`RecommendationsModule` registers its handler through `AiHandlerRegistry` and reuses
+`AiCoachProvider` and `HabitsService.createHabit`. All recommendation reads and writes
+filter both organization and owner. Endpoints are restricted to MEMBER; coaches and
+admins do not own habits.
+
+The handler derives age in UTC from the birth date and sends only the coaching
+fields, up to 100 active habit titles, and up to 100 titles dismissed in the last
+30 days. It validates 3–5 suggestions for each default area using the shared Zod
+output and J1 frequency schemas. Contact details, notes, and raw birth dates never
+enter the prompt. Exact normalized duplicates, active titles, and recently
+dismissed titles are rejected and retried.
+
+The provider runs outside a database transaction. Before replacing pending rows,
+the handler locks the same user row as profile saves, rechecks the profile hash
+and exclusions, and checks for an already committed job batch or a newer batch.
+Superseding PENDING rows and inserting the new batch commit together. The nullable,
+indexed `AiRecommendation.aiJobId` link preserves batch identity across retries,
+including after every suggestion has been accepted or dismissed. Legacy rows
+remain valid. ACCEPTED/DISMISSED rows and existing habits remain untouched.
+
+Accept claims PENDING status, calls `HabitsService.createHabit` with that transaction,
+and saves `acceptedHabitId`. A creation failure rolls back the claim. Repeated or
+concurrent acceptance produces one habit; subsequent acceptance returns 409.
+Dismiss changes only PENDING status and its timestamp. Both actions return 404
+for another user's IDs and 409 for a processed suggestion.
+
+Manual refresh reserves a job inside a user-scoped transaction and publishes after
+commit. The idempotency key contains organization, user, and the ten-minute clock
+bucket. A concurrent caller may return 202 for the same unpublished reservation;
+it never creates a second job. Later requests in that bucket return 429. This is a
+fixed-window limit, not a rolling ten-minute interval. Publication failures return
+503; retrying repairs the existing reservation. List responses expose `latestJob`
+(including SUCCEEDED/FAILED) and `nextRefreshAt`, so clients do not infer success
+from a job merely disappearing from `/ai/jobs/status`.
+
+See [Y6 QA and frontend handoff](testing/Y6-manual-check.md) for response examples,
+migration instructions, and browser-console checks before the Y7 cards are built.

@@ -251,6 +251,7 @@ erDiagram
 - **Timezone-Safe Local Dates**: `checkInDate` is stored as `@db.Date` resolved in the user's IANA timezone (`users.timezone`, e.g., `Africa/Johannesburg`, `America/New_York`), preventing streaks from breaking around midnight UTC.
 - **Deterministic Auto-Refresh Detection**: `triggerHash = SHA256(normalized(jobTitle) + sorted(goals) + stressLevel)` on `UserProfile` detects when `goals`, `stressLevel`, or `jobTitle` change—avoiding unnecessary BullMQ/AI jobs when unrelated fields like `sleepHours` or `bio` are updated.
 - **Job Deduplication**: `idempotencyKey` (`@unique`) on `AiJob` (and passed as `jobId` when enqueuing to BullMQ) prevents duplicate queued jobs for the same profile hash, ISO week, or adjustment window.
+- **Recommendation Batch Identity**: nullable, indexed `AiRecommendation.aiJobId` links each generated batch to its job. The handler checks this link under the owner's row lock before inserting, so retries do not duplicate a committed batch. Existing rows can keep a null link; accepted and dismissed rows retain their batch identity.
 - **Active Query Indexes**:
   - `@@index([organizationId, userId, isArchived])` on `Habit`
   - `@@index([organizationId, userId, checkInDate(sort: Desc)])` on `HabitCheckIn`

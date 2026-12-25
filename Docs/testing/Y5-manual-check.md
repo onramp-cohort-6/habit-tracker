@@ -52,13 +52,12 @@ checkout, run `npm run setup` first. Ollama is optional for these forms; use
 
 ## Recommendation dependency
 
-Y5 submits the Y4 endpoints and shows real in-flight queue status. The
-RECOMMENDATIONS handler, persisted-results endpoint, and suggestion cards belong
-to Y6 and are not present yet. Until Y6 is implemented, jobs can exhaust retries
-because there is no handler, and the suggestions page remains a placeholder.
-Leaving the in-flight list does **not** prove successful generation. The
-acceptance check for new suggestions appearing after a profile edit must be
-completed with Y6.
+Y5 submits the Y4 endpoints and shows real in-flight queue status. Y6 now generates
+and persists recommendations and exposes GET `/ai/recommendations`. Suggestion
+cards and their actions remain Y7 frontend work, so the page still has its
+placeholder. Use the [Y6 API checks](Y6-manual-check.md) to inspect results in the
+meantime. Leaving the in-flight list does **not** prove successful generation;
+the results endpoint also exposes the latest job's terminal status.
 
 ## Verification performed
 

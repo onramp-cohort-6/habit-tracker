@@ -16,6 +16,7 @@ import { AiCoachingModule } from './ai-coaching/ai-coaching.module';
 import { ProgramInsightsModule } from './program-insights/program-insights.module';
 import { HabitAdjustmentsModule } from './habit-adjustments/habit-adjustments.module';
 import { ProfilesModule } from './profiles/profiles.module';
+import { RecommendationsModule } from './recommendations/recommendations.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { ProfilesModule } from './profiles/profiles.module';
     ProgramInsightsModule,
     HabitAdjustmentsModule,
     ProfilesModule,
+    RecommendationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
