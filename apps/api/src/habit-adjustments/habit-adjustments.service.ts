@@ -14,7 +14,7 @@ import {
   type HabitAdjustmentPromptContext,
   type HabitAdjustmentResponse,
 } from '@repo/contracts';
-import { PrismaService } from '../database/prisma.service';
+import { jobTenantContext, PrismaService } from '../database/prisma.service';
 import {
   AI_COACH_PROVIDER,
   type AiCoachProvider,
@@ -222,6 +222,8 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
       addDays(localDateFor(now, 'UTC'), -15),
     );
 
+    // Outside the tenant role on purpose: one read across every organization.
+    // Each job it finds is then enqueued within its own organization (Docs/02).
     const habits = await this.prisma.habit.findMany({
       where: {
         isArchived: false,
@@ -310,12 +312,15 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
     const { habitId } = habitAdjustmentJobPayloadSchema.parse(job.payload);
     const now = this.now();
 
-    const [habit, owner, profile, existingAdjustments] = await Promise.all([
-      this.prisma.habit.findFirst({
+    const tenant = jobTenantContext(job.organizationId, userId);
+
+    const state = await this.prisma.withTenantContext(tenant, async (tx) => {
+      const habit = await tx.habit.findFirst({
         where: {
           id: habitId,
           organizationId: job.organizationId,
           userId,
+          isArchived: false,
         },
         select: {
           id: true,
@@ -326,16 +331,22 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           frequencyConfig: true,
           createdAt: true,
         },
-      }),
-      this.prisma.user.findFirst({
+      });
+      const owner = await tx.user.findFirst({
         where: { id: userId, organizationId: job.organizationId },
         select: { timezone: true },
-      }),
-      this.prisma.userProfile.findFirst({
+      });
+      if (!habit || !owner) {
+        return null;
+      }
+
+      const timezone = owner.timezone || 'UTC';
+      const today = localDateFor(now, timezone);
+      const profile = await tx.userProfile.findFirst({
         where: { userId, organizationId: job.organizationId },
         select: { stressLevel: true, sleepHours: true },
-      }),
-      this.prisma.aiHabitAdjustment.findMany({
+      });
+      const existingAdjustments = await tx.aiHabitAdjustment.findMany({
         where: {
           organizationId: job.organizationId,
           userId,
@@ -343,36 +354,44 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           status: { in: ['PENDING', 'DISMISSED'] },
         },
         select: { status: true, cooldownUntil: true },
-      }),
-    ]);
+      });
+      const checkInRows = await tx.habitCheckIn.findMany({
+        where: {
+          organizationId: job.organizationId,
+          userId,
+          habitId,
+          checkInDate: {
+            gte: toUtcMidnight(addDays(today, -13)),
+            lte: toUtcMidnight(today),
+          },
+        },
+        select: { habitId: true, checkInDate: true, status: true },
+      });
+      return {
+        habit,
+        timezone,
+        today,
+        profile,
+        existingAdjustments,
+        checkInRows,
+      };
+    });
 
-    if (!habit || habit.isArchived || !owner) {
+    if (!state) {
       this.logger.log(
         `Skipping habit adjustment job ${job.id}: habit ${habitId} is missing or archived`,
       );
       return;
     }
+    const { habit, timezone, today, profile, existingAdjustments } = state;
 
-    const timezone = owner.timezone || 'UTC';
-    const today = localDateFor(now, timezone);
-    const checkInRows = await this.prisma.habitCheckIn.findMany({
-      where: {
-        organizationId: job.organizationId,
-        userId,
-        habitId,
-        checkInDate: {
-          gte: toUtcMidnight(addDays(today, -13)),
-          lte: toUtcMidnight(today),
-        },
-      },
-      select: { habitId: true, checkInDate: true, status: true },
-    });
-
-    const analyticsCheckIns: AnalyticsCheckIn[] = checkInRows.map((c) => ({
-      habitId: c.habitId,
-      checkInDate: fromDbDate(c.checkInDate),
-      status: c.status,
-    }));
+    const analyticsCheckIns: AnalyticsCheckIn[] = state.checkInRows.map(
+      (c) => ({
+        habitId: c.habitId,
+        checkInDate: fromDbDate(c.checkInDate),
+        status: c.status,
+      }),
+    );
 
     const evaluation = evaluateHabitForAdjustment({
       habit: {
@@ -407,7 +426,7 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
     const output = await this.provider.generateHabitAdjustment(context);
     const normalizedFrequency = normalizeHabitFrequency(output.frequency);
 
-    await this.prisma.$transaction(async (tx) => {
+    await this.prisma.withTenantContext(tenant, async (tx) => {
       const currentHabit = await tx.habit.findFirst({
         where: {
           id: habitId,

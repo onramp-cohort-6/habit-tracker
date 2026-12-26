@@ -14,6 +14,7 @@ describe('OrganizationInvitesService', () => {
     organization: { findFirst: jest.fn() },
     user: { findUnique: jest.fn() },
     organizationInvite: { create: jest.fn(), findMany: jest.fn() },
+    withTenantContext: jest.fn(),
   };
   const mailQueue = { add: jest.fn() };
 
@@ -41,6 +42,9 @@ describe('OrganizationInvitesService', () => {
   beforeEach(async () => {
     jest.resetAllMocks();
     process.env.APP_URL = 'http://app.test';
+    prisma.withTenantContext.mockImplementation(
+      (_user: User, fn: (tx: typeof prisma) => unknown) => fn(prisma),
+    );
     prisma.organization.findFirst.mockResolvedValue({
       name: 'TechCorp',
       status: 'ACTIVE',

@@ -39,6 +39,7 @@ describe('AI job lifecycle', () => {
       >(),
       findMany: jest.fn<Promise<AiJobResponse[]>, [Prisma.AiJobFindManyArgs]>(),
     },
+    withTenantContext: jest.fn(),
   };
   const queue = {
     add: jest.fn<Promise<{ id: string }>, [string, AiQueueJob, JobsOptions]>(),
@@ -48,6 +49,9 @@ describe('AI job lifecycle', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     row = null;
+    prisma.withTenantContext.mockImplementation(
+      (_context: unknown, fn: (tx: typeof prisma) => unknown) => fn(prisma),
+    );
     prisma.aiJob.createMany.mockImplementation(({ data }) => {
       if (row) return Promise.resolve({ count: 0 });
       row = {
@@ -109,6 +113,36 @@ describe('AI job lifecycle', () => {
     expect(prisma.aiJob.createMany).toHaveBeenCalledWith(
       expect.objectContaining({ skipDuplicates: true }),
     );
+  });
+
+  it('writes and tracks jobs under RLS, without a coach or admin role', async () => {
+    await jobs.enqueue('RECOMMENDATIONS', ORG, USER, {}, 'demo-key');
+    const owner = { id: USER, organizationId: ORG, role: null };
+    // Once to save the row, once to record its queue id
+    expect(
+      prisma.withTenantContext.mock.calls.map(([c]) => c as unknown),
+    ).toEqual([owner, owner]);
+
+    prisma.withTenantContext.mockClear();
+    await jobs.start(ID, ORG, 1);
+    await jobs.fail(ID, ORG, new Error('Model offline'), false);
+    await jobs.succeed(ID, ORG);
+    const worker = { id: null, organizationId: ORG, role: null };
+    expect(
+      prisma.withTenantContext.mock.calls.map(([c]) => c as unknown),
+    ).toEqual([worker, worker, worker]);
+  });
+
+  it("reserves inside the caller's transaction instead of opening its own", async () => {
+    await jobs.reserve(
+      'RECOMMENDATIONS',
+      ORG,
+      USER,
+      {},
+      'demo-key',
+      prisma as unknown as Prisma.TransactionClient,
+    );
+    expect(prisma.withTenantContext).not.toHaveBeenCalled();
   });
 
   it('reserves a job without publishing until enqueue runs after commit', async () => {

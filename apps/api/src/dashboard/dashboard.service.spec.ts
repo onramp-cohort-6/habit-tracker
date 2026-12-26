@@ -11,6 +11,7 @@ describe('DashboardService', () => {
     lifeArea: { findMany: jest.fn() },
     habit: { findMany: jest.fn() },
     habitCheckIn: { findMany: jest.fn() },
+    withTenantContext: jest.fn(),
   };
 
   const caller = {
@@ -38,6 +39,9 @@ describe('DashboardService', () => {
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    prisma.withTenantContext.mockImplementation(
+      (_user: User, fn: (tx: typeof prisma) => unknown) => fn(prisma),
+    );
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DashboardService,

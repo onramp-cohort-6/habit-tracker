@@ -6,7 +6,7 @@ import type {
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
 
-type Db = PrismaService | Prisma.TransactionClient;
+type Db = Prisma.TransactionClient;
 
 /**
  * A member's consent to share their weekly summary with their organization's
@@ -21,22 +21,24 @@ export class SharingConsentService {
   constructor(private readonly prisma: PrismaService) {}
 
   async get(caller: User): Promise<SharingConsentResponse> {
-    const canShare = await this.canShare(caller);
-    const active = canShare ? await this.findActive(this.prisma, caller) : null;
-    return toResponse(active, canShare);
+    return this.prisma.withTenantContext(caller, async (tx) => {
+      const canShare = await this.canShare(tx, caller);
+      const active = canShare ? await this.findActive(tx, caller) : null;
+      return toResponse(active, canShare);
+    });
   }
 
   async update(
     caller: User,
     { scope }: SharingConsentUpdateRequest,
   ): Promise<SharingConsentResponse> {
-    if (!(await this.canShare(caller))) {
-      throw new BadRequestException(
-        'Sharing is only available to members of an organisation',
-      );
-    }
+    const active = await this.prisma.withTenantContext(caller, async (tx) => {
+      if (!(await this.canShare(tx, caller))) {
+        throw new BadRequestException(
+          'Sharing is only available to members of an organisation',
+        );
+      }
 
-    const active = await this.prisma.$transaction(async (tx) => {
       const current = await this.findActive(tx, caller);
       if (current?.scope === scope) {
         return current; // already in this state
@@ -62,11 +64,11 @@ export class SharingConsentService {
   }
 
   /** Only members of an ORGANIZATION org have coaches to share with. */
-  private async canShare(caller: User): Promise<boolean> {
+  private async canShare(db: Db, caller: User): Promise<boolean> {
     if (caller.role !== 'MEMBER' || !caller.organizationId) {
       return false;
     }
-    const organization = await this.prisma.organization.findFirst({
+    const organization = await db.organization.findFirst({
       where: { id: caller.organizationId },
       select: { type: true },
     });

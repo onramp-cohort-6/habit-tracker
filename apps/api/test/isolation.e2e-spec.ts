@@ -293,6 +293,228 @@ describe('Tenant isolation (e2e)', () => {
       expect(await coachSees()).toEqual([]);
     });
 
+    describe('life areas', () => {
+      let aliceArea: string;
+      let bellaArea: string;
+
+      beforeAll(async () => {
+        const privateArea = (organizationId: string, userId: string) =>
+          prisma.lifeArea.create({
+            data: {
+              organizationId,
+              userId,
+              key: `private-${userId}`,
+              name: 'Private area',
+              colorHex: '#123456',
+              sortOrder: 9,
+            },
+          });
+        aliceArea = (await privateArea(orgA.id, alice.member.id)).id;
+        bellaArea = (await privateArea(orgB.id, bella.member.id)).id;
+      });
+
+      const visibleTo = (viewer: User) =>
+        prisma.withTenantContext(viewer, (tx) =>
+          tx.lifeArea.findMany({
+            select: { id: true, organizationId: true, userId: true },
+          }),
+        );
+
+      it('shared areas are readable by the organization, private ones by their owner', async () => {
+        const seenByAlice = await visibleTo(alice.member);
+        expect(seenByAlice.filter((a) => a.userId === null)).toHaveLength(4);
+        expect(seenByAlice.filter((a) => a.userId !== null)).toEqual([
+          { id: aliceArea, organizationId: orgA.id, userId: alice.member.id },
+        ]);
+
+        for (const viewer of [amir.member, coachA, orgA.admin]) {
+          const seen = await visibleTo(viewer);
+          expect(seen).toHaveLength(4);
+          expect(
+            seen.every((a) => a.organizationId === orgA.id && !a.userId),
+          ).toBe(true);
+        }
+        expect(await visibleTo(superAdmin)).toEqual([]);
+      });
+
+      it.each([
+        ['another organization’s private area', () => bellaArea],
+        ['another organization’s shared area', () => bella.habit.lifeAreaId],
+        ['their own organization’s shared area', () => alice.habit.lifeAreaId],
+      ])('a member cannot change or delete %s', async (_, target) => {
+        const where = { id: target() };
+        const counts = await prisma.withTenantContext(
+          alice.member,
+          async (tx) => [
+            (
+              await tx.lifeArea.updateMany({
+                where,
+                data: { name: 'Hijacked' },
+              })
+            ).count,
+            (await tx.lifeArea.deleteMany({ where })).count,
+          ],
+        );
+        expect(counts).toEqual([0, 0]);
+        expect(
+          await prisma.lifeArea.count({
+            where: { ...where, name: 'Hijacked' },
+          }),
+        ).toBe(0);
+      });
+
+      it('nobody can add an area for another tenant, another member, or everyone', async () => {
+        const targets = [
+          { organizationId: orgB.id, userId: bella.member.id },
+          { organizationId: orgA.id, userId: amir.member.id },
+          { organizationId: orgA.id, userId: null },
+        ];
+        for (const [index, target] of targets.entries()) {
+          await expect(
+            prisma.withTenantContext(alice.member, (tx) =>
+              tx.lifeArea.createMany({
+                data: {
+                  ...target,
+                  key: `planted-${index}-${runId}`,
+                  name: `Planted ${index}`,
+                  colorHex: '#123456',
+                  sortOrder: 9,
+                },
+              }),
+            ),
+          ).rejects.toThrow(/row-level security/);
+        }
+      });
+    });
+
+    describe('organization invites', () => {
+      let inviteB: string;
+      const invite = (organizationId: string, label: string) => ({
+        organizationId,
+        tokenHash: `e2e-isolation-${label}-${runId}`,
+        targetRole: 'MEMBER' as const,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      beforeAll(async () => {
+        await prisma.organizationInvite.create({ data: invite(orgA.id, 'a') });
+        inviteB = (
+          await prisma.organizationInvite.create({
+            data: invite(orgB.id, 'b'),
+          })
+        ).id;
+      });
+
+      it('are visible to their own coaches and admins only', async () => {
+        const seenBy = (viewer: User) =>
+          prisma.withTenantContext(viewer, (tx) =>
+            tx.organizationInvite.findMany({
+              select: { organizationId: true },
+            }),
+          );
+        expect(await seenBy(coachA)).toEqual([{ organizationId: orgA.id }]);
+        expect(await seenBy(orgA.admin)).toEqual([{ organizationId: orgA.id }]);
+        expect(await seenBy(alice.member)).toEqual([]);
+        expect(await seenBy(superAdmin)).toEqual([]);
+      });
+
+      it('cannot be changed, deleted or created in another organization', async () => {
+        const where = { id: inviteB };
+        const counts = await prisma.withTenantContext(
+          orgA.admin,
+          async (tx) => [
+            (
+              await tx.organizationInvite.updateMany({
+                where,
+                data: { acceptedAt: new Date() },
+              })
+            ).count,
+            (await tx.organizationInvite.deleteMany({ where })).count,
+          ],
+        );
+        expect(counts).toEqual([0, 0]);
+
+        await expect(
+          prisma.withTenantContext(orgA.admin, (tx) =>
+            tx.organizationInvite.createMany({
+              data: invite(orgB.id, 'planted'),
+            }),
+          ),
+        ).rejects.toThrow(/row-level security/);
+        // A member of the right organization cannot create one either
+        await expect(
+          prisma.withTenantContext(alice.member, (tx) =>
+            tx.organizationInvite.createMany({
+              data: invite(orgA.id, 'planted'),
+            }),
+          ),
+        ).rejects.toThrow(/row-level security/);
+      });
+    });
+
+    describe('organization dashboard functions', () => {
+      const readAs = (viewer: User) =>
+        prisma.withTenantContext(viewer, async (tx) => ({
+          members: await tx.$queryRaw<
+            { userId: string; name: string | null }[]
+          >`SELECT * FROM organization_dashboard_members()`,
+          habits: await tx.$queryRaw<
+            { userId: string }[]
+          >`SELECT * FROM organization_dashboard_habits()`,
+          checkIns: await tx.$queryRaw<
+            { userId: string }[]
+          >`SELECT * FROM organization_dashboard_check_ins(${today}::date, ${today}::date)`,
+        }));
+
+      it('give a coach only their organization, without private fields', async () => {
+        const consent = await prisma.sharingConsent.create({
+          data: {
+            organizationId: orgA.id,
+            userId: alice.member.id,
+            scope: 'SUMMARY_ONLY',
+            grantedAt: new Date(),
+          },
+        });
+        const data = await readAs(coachA);
+        await prisma.sharingConsent.delete({ where: { id: consent.id } });
+
+        const members = [alice.member.id, amir.member.id].sort();
+        for (const rows of [data.members, data.habits, data.checkIns]) {
+          expect(rows.map((row) => row.userId).sort()).toEqual(members);
+        }
+        const nameOf = (id: string) =>
+          data.members.find((m) => m.userId === id)?.name;
+        expect(nameOf(alice.member.id)).toBe('Alice');
+        expect(nameOf(amir.member.id)).toBeNull();
+
+        const raw = JSON.stringify(data);
+        for (const leak of ['habit"', 'private note', '@example.com', 'Amir']) {
+          expect(raw).not.toContain(leak);
+        }
+      });
+
+      it('give members, super admins and background jobs nothing', async () => {
+        const empty = { members: [], habits: [], checkIns: [] };
+        expect(await readAs(alice.member)).toEqual(empty);
+        expect(await readAs(superAdmin)).toEqual(empty);
+        // A platform account's role is not enough either
+        expect(await readAs({ ...coachA, organizationId: null })).toEqual(
+          empty,
+        );
+      });
+    });
+
+    it('every table with an organizationId has RLS enabled, except User', async () => {
+      const unprotected = await prisma.$queryRaw<{ table: string }[]>`
+        SELECT c.relname AS "table"
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_attribute a ON a.attrelid = c.oid
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+          AND a.attname = 'organizationId' AND NOT c.relrowsecurity`;
+      expect(unprotected).toEqual([{ table: 'User' }]);
+    });
+
     it('a SUPER_ADMIN (no organization) sees no habits at all', async () => {
       const rows = await prisma.withTenantContext(superAdmin, (tx) =>
         tx.habit.findMany({ select: { id: true } }),

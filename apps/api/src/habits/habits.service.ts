@@ -45,14 +45,16 @@ export class HabitsService {
   async listLifeAreas(user: User): Promise<LifeAreaListResponse> {
     const organizationId = requireOrganizationId(user);
 
-    const lifeAreas = await this.prisma.lifeArea.findMany({
-      where: {
-        organizationId,
-        isArchived: false,
-        OR: [{ userId: null }, { userId: user.id }],
-      },
-      orderBy: { sortOrder: 'asc' },
-    });
+    const lifeAreas = await this.prisma.withTenantContext(user, (tx) =>
+      tx.lifeArea.findMany({
+        where: {
+          organizationId,
+          isArchived: false,
+          OR: [{ userId: null }, { userId: user.id }],
+        },
+        orderBy: { sortOrder: 'asc' },
+      }),
+    );
 
     return { lifeAreas };
   }

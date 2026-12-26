@@ -12,7 +12,7 @@ import {
   type ProgramInsightGenerateResponse,
   type ProgramInsightListResponse,
 } from '@repo/contracts';
-import { PrismaService } from '../database/prisma.service';
+import { jobTenantContext, PrismaService } from '../database/prisma.service';
 import {
   AI_COACH_PROVIDER,
   type AiCoachProvider,
@@ -105,10 +105,12 @@ export class ProgramInsightsService {
     const now = this.now();
     const idempotencyKey = programInsightIdempotencyKey(organizationId, now);
 
-    const alreadyRequested = await this.prisma.aiJob.findFirst({
-      where: { organizationId, idempotencyKey },
-      select: { status: true, bullmqJobId: true, payload: true },
-    });
+    const alreadyRequested = await this.prisma.withTenantContext(caller, (tx) =>
+      tx.aiJob.findFirst({
+        where: { organizationId, idempotencyKey },
+        select: { status: true, bullmqJobId: true, payload: true },
+      }),
+    );
     if (
       alreadyRequested?.status === 'QUEUED' &&
       !alreadyRequested.bullmqJobId
@@ -162,29 +164,35 @@ export class ProgramInsightsService {
    */
   async handleJob(job: AiJob): Promise<void> {
     const context = programInsightPromptContextSchema.parse(job.payload);
-    const stored = await this.prisma.aiProgramInsight.findFirst({
-      where: { aiJobId: job.id, organizationId: job.organizationId },
-      select: { id: true },
-    });
+    const tenant = jobTenantContext(job.organizationId);
+    const stored = await this.prisma.withTenantContext(tenant, (tx) =>
+      tx.aiProgramInsight.findFirst({
+        where: { aiJobId: job.id, organizationId: job.organizationId },
+        select: { id: true },
+      }),
+    );
     if (stored) {
       this.logger.log(`Program insight for job ${job.id} already stored`);
       return;
     }
 
     const output = await this.provider.generateProgramInsight(context);
-    await this.prisma.aiProgramInsight.createMany({
-      data: {
-        organizationId: job.organizationId,
-        aiJobId: job.id,
-        periodStart: toUtcMidnight(context.periodStart),
-        periodEnd: toUtcMidnight(context.periodEnd),
-        activeMemberCount: context.activeMemberCount,
-        summaryMarkdown: output.summaryMarkdown,
-        aggregateSnapshot: context,
-      },
-      // A concurrent redelivery that got here first wins
-      skipDuplicates: true,
-    });
+    // No transaction stays open while the model runs
+    await this.prisma.withTenantContext(tenant, (tx) =>
+      tx.aiProgramInsight.createMany({
+        data: {
+          organizationId: job.organizationId,
+          aiJobId: job.id,
+          periodStart: toUtcMidnight(context.periodStart),
+          periodEnd: toUtcMidnight(context.periodEnd),
+          activeMemberCount: context.activeMemberCount,
+          summaryMarkdown: output.summaryMarkdown,
+          aggregateSnapshot: context,
+        },
+        // A concurrent redelivery that got here first wins
+        skipDuplicates: true,
+      }),
+    );
     this.logger.log(`Stored program insight for job ${job.id}`);
   }
 }

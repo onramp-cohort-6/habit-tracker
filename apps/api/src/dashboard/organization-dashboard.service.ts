@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { User } from '@repo/db';
+import type { Habit, HabitCheckIn, User } from '@repo/db';
 import type { OrganizationDashboardResponse } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -7,7 +7,6 @@ import {
   HABIT_LIFE_AREA_SELECT,
   requireOrganizationId,
   toAnalyticsHabit,
-  toUtcMidnight,
 } from '../habits/habit-mapper';
 import type { AnalyticsCheckIn, AnalyticsHabit } from './analytics.types';
 import {
@@ -21,6 +20,29 @@ import { addDays, localDateFor } from './schedule';
  * for participation and week-over-week deltas.
  */
 const HISTORY_DAYS = 44;
+
+// Rows of the organization_dashboard_* database functions (migration
+// `life_area_invite_rls`). RLS hides members' habits from coaches, so these
+// functions are the only way in, and they return no titles, notes or emails.
+interface DashboardMemberRow {
+  readonly userId: string;
+  /** Null unless the member shares their summary. */
+  readonly name: string | null;
+  readonly sharedSince: Date | null;
+}
+type DashboardHabitRow = Pick<
+  Habit,
+  | 'id'
+  | 'userId'
+  | 'lifeAreaId'
+  | 'isArchived'
+  | 'frequencyType'
+  | 'frequencyConfig'
+>;
+type DashboardCheckInRow = Pick<
+  HabitCheckIn,
+  'userId' | 'habitId' | 'checkInDate' | 'status'
+>;
 
 @Injectable()
 export class OrganizationDashboardService {
@@ -38,67 +60,33 @@ export class OrganizationDashboardService {
     const organizationId = requireOrganizationId(caller);
     const today = localDateFor(this.now(), caller.timezone || 'UTC');
 
-    const members = await this.prisma.user.findMany({
-      where: { organizationId, role: 'MEMBER' },
-      select: { id: true, name: true },
-    });
-    const memberIds = members.map((m) => m.id);
-
-    const [lifeAreas, habitRows, checkInRows, consentRows] = await Promise.all([
-      // Shared areas only: a member's private areas never reach coaches
-      this.prisma.lifeArea.findMany({
-        where: { organizationId, userId: null, isArchived: false },
-        select: HABIT_LIFE_AREA_SELECT,
-        orderBy: { sortOrder: 'asc' },
-      }),
-      this.prisma.habit.findMany({
-        where: { organizationId, userId: { in: memberIds } },
-        select: {
-          id: true,
-          userId: true,
-          lifeAreaId: true,
-          isArchived: true,
-          frequencyType: true,
-          frequencyConfig: true,
-        },
-      }),
-      this.prisma.habitCheckIn.findMany({
-        where: {
-          organizationId,
-          userId: { in: memberIds },
-          checkInDate: {
-            gte: toUtcMidnight(addDays(today, -HISTORY_DAYS)),
-            lte: toUtcMidnight(today),
-          },
-        },
-        select: {
-          userId: true,
-          habitId: true,
-          checkInDate: true,
-          status: true,
-        },
-      }),
-      this.prisma.sharingConsent.findMany({
-        where: {
-          organizationId,
-          userId: { in: memberIds },
-          scope: 'SUMMARY_ONLY',
-          revokedAt: null,
-        },
-        select: { userId: true, grantedAt: true, createdAt: true },
-      }),
-    ]);
+    const { lifeAreas, members, habitRows, checkInRows } =
+      await this.prisma.withTenantContext(caller, async (tx) => ({
+        // Shared areas only: a member's private areas never reach coaches
+        lifeAreas: await tx.lifeArea.findMany({
+          where: { organizationId, userId: null, isArchived: false },
+          select: HABIT_LIFE_AREA_SELECT,
+          orderBy: { sortOrder: 'asc' },
+        }),
+        members: await tx.$queryRaw<DashboardMemberRow[]>`
+          SELECT * FROM organization_dashboard_members()`,
+        habitRows: await tx.$queryRaw<DashboardHabitRow[]>`
+          SELECT * FROM organization_dashboard_habits()`,
+        checkInRows: await tx.$queryRaw<DashboardCheckInRow[]>`
+          SELECT * FROM organization_dashboard_check_ins(
+            ${addDays(today, -HISTORY_DAYS)}::date, ${today}::date)`,
+      }));
 
     const habitsByUser = groupBy(habitRows, (h) => h.userId);
     const checkInsByUser = groupBy(checkInRows, (c) => c.userId);
 
     const memberData: OrganizationMemberData[] = members.map((member) => ({
-      userId: member.id,
+      userId: member.userId,
       name: member.name,
-      habits: (habitsByUser.get(member.id) ?? []).map((h): AnalyticsHabit =>
+      habits: (habitsByUser.get(member.userId) ?? []).map((h): AnalyticsHabit =>
         toAnalyticsHabit(h),
       ),
-      checkIns: (checkInsByUser.get(member.id) ?? []).map(
+      checkIns: (checkInsByUser.get(member.userId) ?? []).map(
         (c): AnalyticsCheckIn => ({
           habitId: c.habitId,
           checkInDate: fromDbDate(c.checkInDate),
@@ -112,7 +100,9 @@ export class OrganizationDashboardService {
       lifeAreas,
       members: memberData,
       consents: new Map(
-        consentRows.map((c) => [c.userId, c.grantedAt ?? c.createdAt]),
+        members.flatMap((m) =>
+          m.sharedSince ? [[m.userId, m.sharedSince] as const] : [],
+        ),
       ),
     });
 

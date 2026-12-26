@@ -44,10 +44,12 @@ export class WeeklyInsightsHandler {
       },
     });
     if (!owner) return;
-    const stored = await this.prisma.aiWeeklyInsight.findFirst({
-      where: { ...scope, weekStartDate: toUtcMidnight(weekStartDate) },
-      select: { id: true },
-    });
+    const stored = await this.prisma.withTenantContext(owner, (tx) =>
+      tx.aiWeeklyInsight.findFirst({
+        where: { ...scope, weekStartDate: toUtcMidnight(weekStartDate) },
+        select: { id: true },
+      }),
+    );
     if (stored) return;
     const analytics = await this.dashboard.getMemberAnalytics(
       owner,

@@ -45,43 +45,51 @@ export class OrganizationInvitesService {
       throw new ForbiddenException('Coaches can only invite members');
     }
 
-    const organization = await this.prisma.organization.findFirst({
-      where: { id: organizationId },
-      select: { name: true, status: true },
-    });
-    if (organization?.status !== 'ACTIVE') {
-      throw new ForbiddenException(
-        'Your organisation must be approved before you can invite people',
-      );
-    }
-
-    if (input.email) {
-      const existing = await this.prisma.user.findUnique({
-        where: { email: input.email },
-        select: { id: true },
-      });
-      if (existing) {
-        throw new ConflictException('This person already has an account');
-      }
-    }
-
     const token = randomBytes(32).toString('hex');
-    const invite = await this.prisma.organizationInvite.create({
-      data: {
-        organizationId,
-        tokenHash: hashToken(token),
-        targetRole: input.targetRole,
-        email: input.email ?? null,
-        expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000),
+    const { invite, organizationName } = await this.prisma.withTenantContext(
+      caller,
+      async (tx) => {
+        const organization = await tx.organization.findFirst({
+          where: { id: organizationId },
+          select: { name: true, status: true },
+        });
+        if (organization?.status !== 'ACTIVE') {
+          throw new ForbiddenException(
+            'Your organisation must be approved before you can invite people',
+          );
+        }
+
+        if (input.email) {
+          const existing = await tx.user.findUnique({
+            where: { email: input.email },
+            select: { id: true },
+          });
+          if (existing) {
+            throw new ConflictException('This person already has an account');
+          }
+        }
+
+        const invite = await tx.organizationInvite.create({
+          data: {
+            organizationId,
+            tokenHash: hashToken(token),
+            targetRole: input.targetRole,
+            email: input.email ?? null,
+            expiresAt: new Date(
+              Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000,
+            ),
+          },
+        });
+        return { invite, organizationName: organization.name };
       },
-    });
+    );
     const inviteUrl = `${process.env.APP_URL}/login?invite=${token}`;
 
     if (input.email) {
       const job: SendInviteJobData = {
         email: input.email,
         inviteUrl,
-        organizationName: organization.name,
+        organizationName,
         inviterName: caller.name,
         role: input.targetRole,
       };
@@ -97,10 +105,12 @@ export class OrganizationInvitesService {
   async list(caller: User): Promise<OrganizationInviteListResponse> {
     const organizationId = this.requireOrganization(caller);
 
-    const invites = await this.prisma.organizationInvite.findMany({
-      where: { organizationId },
-      orderBy: { createdAt: 'desc' },
-    });
+    const invites = await this.prisma.withTenantContext(caller, (tx) =>
+      tx.organizationInvite.findMany({
+        where: { organizationId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
     return { invites: invites.map((invite) => toInviteResponse(invite)) };
   }
 

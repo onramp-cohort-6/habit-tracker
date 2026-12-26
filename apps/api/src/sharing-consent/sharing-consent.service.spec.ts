@@ -52,7 +52,7 @@ describe('SharingConsentService', () => {
   const prisma = {
     organization: { findFirst: jest.fn() },
     sharingConsent: {} as ReturnType<typeof createConsentTable>,
-    $transaction: jest.fn(),
+    withTenantContext: jest.fn(),
   };
 
   const member = {
@@ -66,8 +66,9 @@ describe('SharingConsentService', () => {
     consents = createConsentTable();
     prisma.sharingConsent = consents;
     prisma.organization.findFirst.mockResolvedValue({ type: 'ORGANIZATION' });
-    prisma.$transaction.mockImplementation(
-      (work: (tx: typeof prisma) => Promise<unknown>) => work(prisma),
+    prisma.withTenantContext.mockImplementation(
+      (_user: User, work: (tx: typeof prisma) => Promise<unknown>) =>
+        work(prisma),
     );
 
     const module: TestingModule = await Test.createTestingModule({
@@ -127,6 +128,10 @@ describe('SharingConsentService', () => {
     };
     expect(consents.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where }),
+    );
+    expect(prisma.withTenantContext).toHaveBeenCalledWith(
+      member,
+      expect.any(Function),
     );
   });
 
