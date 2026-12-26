@@ -24,10 +24,15 @@ const FREQUENCY_TABS: ReadonlyArray<{ id: FrequencyType; label: string }> = [
   { id: 'X_PER_WEEK', label: 'X per Week' },
 ];
 
+type HabitModalLifeArea = Pick<
+  LifeAreaResponse,
+  'id' | 'key' | 'name' | 'colorHex'
+>;
+
 export interface HabitModalProps {
   open: boolean;
   editingHabit: HabitResponse | null;
-  lifeAreas: LifeAreaResponse[];
+  lifeAreas: HabitModalLifeArea[];
   onClose: () => void;
   onSave: (payload: HabitCreateRequest, editingId?: string) => Promise<void>;
   onToggleArchive?: (habit: HabitResponse) => Promise<void>;
@@ -35,7 +40,7 @@ export interface HabitModalProps {
 
 function buildDefaultValues(
   editingHabit: HabitResponse | null,
-  lifeAreas: LifeAreaResponse[],
+  lifeAreas: HabitModalLifeArea[],
 ): HabitCreateRequest {
   const defaultAreaId =
     editingHabit?.lifeAreaId ??
@@ -457,12 +462,19 @@ export function HabitModal(props: HabitModalProps) {
     return null;
   }
 
+  // A habit in an archived area keeps it, so the form must still offer it
+  const currentArea = props.editingHabit?.lifeArea;
+  const lifeAreas =
+    currentArea && !props.lifeAreas.some((area) => area.id === currentArea.id)
+      ? [...props.lifeAreas, currentArea]
+      : props.lifeAreas;
+
   const formKey = props.editingHabit ? props.editingHabit.id : 'create-new';
   return (
     <HabitModalForm
       key={formKey}
       editingHabit={props.editingHabit}
-      lifeAreas={props.lifeAreas}
+      lifeAreas={lifeAreas}
       onClose={props.onClose}
       onSave={props.onSave}
       onToggleArchive={props.onToggleArchive}

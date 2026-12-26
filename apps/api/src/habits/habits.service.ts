@@ -13,7 +13,6 @@ import type {
   HabitListResponse,
   HabitResponse,
   HabitUpdateRequest,
-  LifeAreaListResponse,
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
 import { calculateStreak, localDateFor } from '../dashboard';
@@ -41,23 +40,6 @@ export class HabitsService {
   private readonly logger = new Logger(HabitsService.name);
 
   constructor(private readonly prisma: PrismaService) {}
-
-  async listLifeAreas(user: User): Promise<LifeAreaListResponse> {
-    const organizationId = requireOrganizationId(user);
-
-    const lifeAreas = await this.prisma.withTenantContext(user, (tx) =>
-      tx.lifeArea.findMany({
-        where: {
-          organizationId,
-          isArchived: false,
-          OR: [{ userId: null }, { userId: user.id }],
-        },
-        orderBy: { sortOrder: 'asc' },
-      }),
-    );
-
-    return { lifeAreas };
-  }
 
   async listHabits(
     user: User,
@@ -130,22 +112,7 @@ export class HabitsService {
     tx: Prisma.TransactionClient | PrismaService,
     data: CreateHabitInternalInput,
   ): Promise<HabitResponse> {
-    const area = await tx.lifeArea.findFirst({
-      where: {
-        id: data.lifeAreaId,
-        organizationId: data.organizationId,
-        isArchived: false,
-        OR: [{ userId: null }, { userId: data.userId }],
-      },
-      select: { id: true },
-    });
-
-    if (!area) {
-      throw new BadRequestException(
-        'Life area not found or not accessible in your organization',
-      );
-    }
-
+    let parentLifeAreaId: string | null = null;
     if (data.parentHabitId) {
       const parentHabit = await tx.habit.findFirst({
         where: {
@@ -153,7 +120,7 @@ export class HabitsService {
           organizationId: data.organizationId,
           userId: data.userId,
         },
-        select: { id: true },
+        select: { id: true, lifeAreaId: true },
       });
 
       if (!parentHabit) {
@@ -161,7 +128,10 @@ export class HabitsService {
           'Parent habit not found in your organization',
         );
       }
+      parentLifeAreaId = parentHabit.lifeAreaId;
     }
+
+    await this.assertUsableLifeArea(tx, data, parentLifeAreaId);
 
     const created = await tx.habit.create({
       data: {
@@ -184,6 +154,39 @@ export class HabitsService {
     );
 
     return toHabitResponse(created, 0);
+  }
+
+  /**
+   * A habit goes in a shared area or one of the member's own. An archived area
+   * takes no new habits, but a habit already in it (`currentLifeAreaId`) stays.
+   */
+  private async assertUsableLifeArea(
+    tx: Prisma.TransactionClient | PrismaService,
+    {
+      organizationId,
+      userId,
+      lifeAreaId,
+    }: Pick<
+      CreateHabitInternalInput,
+      'organizationId' | 'userId' | 'lifeAreaId'
+    >,
+    currentLifeAreaId: string | null,
+  ): Promise<void> {
+    const area = await tx.lifeArea.findFirst({
+      where: {
+        id: lifeAreaId,
+        organizationId,
+        ...(lifeAreaId === currentLifeAreaId ? {} : { isArchived: false }),
+        OR: [{ userId: null }, { userId }],
+      },
+      select: { id: true },
+    });
+
+    if (!area) {
+      throw new BadRequestException(
+        'Life area not found or not accessible in your organization',
+      );
+    }
   }
 
   async create(user: User, input: HabitCreateRequest): Promise<HabitResponse> {
@@ -211,28 +214,18 @@ export class HabitsService {
           organizationId,
           userId: user.id,
         },
-        select: { id: true },
+        select: { id: true, lifeAreaId: true },
       });
 
       if (!existing) {
         throw new NotFoundException('Habit not found');
       }
 
-      const area = await tx.lifeArea.findFirst({
-        where: {
-          id: input.lifeAreaId,
-          organizationId,
-          isArchived: false,
-          OR: [{ userId: null }, { userId: user.id }],
-        },
-        select: { id: true },
-      });
-
-      if (!area) {
-        throw new BadRequestException(
-          'Life area not found or not accessible in your organization',
-        );
-      }
+      await this.assertUsableLifeArea(
+        tx,
+        { organizationId, userId: user.id, lifeAreaId: input.lifeAreaId },
+        existing.lifeAreaId,
+      );
 
       return tx.habit.update({
         where: { id: habitId },

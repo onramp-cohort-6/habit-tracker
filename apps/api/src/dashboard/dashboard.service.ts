@@ -35,8 +35,12 @@ export class DashboardService {
         const lifeAreaRows = await tx.lifeArea.findMany({
           where: {
             organizationId,
-            isArchived: false,
-            OR: [{ userId: null }, { userId: user.id }],
+            OR: [
+              { userId: null, isArchived: false },
+              { userId: user.id, isArchived: false },
+              // An archived area still counts while it has active habits
+              { userId: user.id, habits: { some: { isArchived: false } } },
+            ],
           },
           select: HABIT_LIFE_AREA_SELECT,
           orderBy: { sortOrder: 'asc' },

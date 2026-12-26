@@ -81,39 +81,6 @@ describe('HabitsService', () => {
     service = module.get(HabitsService);
   });
 
-  describe('listLifeAreas', () => {
-    it('returns non-archived org and member-private life areas ordered by sortOrder', async () => {
-      const areaRow = {
-        ...lifeAreaSummary,
-        organizationId: caller.organizationId!,
-        userId: null,
-        isDefault: true,
-        isArchived: false,
-        createdAt: new Date('2026-12-01T00:00:00.000Z'),
-        updatedAt: new Date('2026-12-01T00:00:00.000Z'),
-      };
-      prisma.lifeArea.findMany.mockResolvedValue([areaRow]);
-
-      const result = await service.listLifeAreas(caller);
-
-      expect(prisma.lifeArea.findMany).toHaveBeenCalledWith({
-        where: {
-          organizationId: caller.organizationId,
-          isArchived: false,
-          OR: [{ userId: null }, { userId: caller.id }],
-        },
-        orderBy: { sortOrder: 'asc' },
-      });
-      expect(result).toEqual({ lifeAreas: [areaRow] });
-    });
-
-    it('rejects a user without an organizationId', async () => {
-      await expect(
-        service.listLifeAreas({ ...caller, organizationId: null }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-  });
-
   describe('listHabits', () => {
     it('filters by organizationId, userId, archived, lifeAreaId, and case-insensitive q', async () => {
       prisma.habit.findMany.mockResolvedValue([baseHabitRow]);
@@ -275,7 +242,7 @@ describe('HabitsService', () => {
           organizationId: caller.organizationId,
           userId: caller.id,
         },
-        select: { id: true },
+        select: { id: true, lifeAreaId: true },
       });
       expect(createMock).toHaveBeenCalledTimes(1);
       const calls = createMock.mock.calls as Array<
@@ -333,7 +300,7 @@ describe('HabitsService', () => {
           organizationId: caller.organizationId,
           userId: caller.id,
         },
-        select: { id: true },
+        select: { id: true, lifeAreaId: true },
       });
       expect(prisma.habit.update).not.toHaveBeenCalled();
     });
@@ -352,6 +319,37 @@ describe('HabitsService', () => {
 
       expect(prisma.habit.update).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['its current, archived', lifeAreaSummary.id, true],
+      ['another', '99999999-9999-4999-8999-999999999999', false],
+    ])(
+      'lets a habit stay in %s area only if it is already there',
+      async (_, currentAreaId, allowsArchived) => {
+        prisma.habit.findFirst.mockResolvedValue({
+          id: baseHabitRow.id,
+          lifeAreaId: currentAreaId,
+        });
+        prisma.lifeArea.findFirst.mockResolvedValue({ id: lifeAreaSummary.id });
+        prisma.habit.update.mockResolvedValue(baseHabitRow);
+
+        await service.update(caller, baseHabitRow.id, {
+          lifeAreaId: lifeAreaSummary.id,
+          title: 'Updated',
+          frequencyType: 'DAILY',
+        });
+
+        expect(prisma.lifeArea.findFirst).toHaveBeenCalledWith({
+          where: {
+            id: lifeAreaSummary.id,
+            organizationId: caller.organizationId,
+            ...(allowsArchived ? {} : { isArchived: false }),
+            OR: [{ userId: null }, { userId: caller.id }],
+          },
+          select: { id: true },
+        });
+      },
+    );
 
     it('updates an owned habit and returns mapped HabitResponse', async () => {
       prisma.habit.findFirst.mockResolvedValue({ id: baseHabitRow.id });

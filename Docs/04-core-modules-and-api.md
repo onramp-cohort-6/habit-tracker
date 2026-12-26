@@ -106,9 +106,9 @@ Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.
 
 ### Life Areas, Habits & Check-ins
 
-- `GET /life-areas` — The organization's shared areas plus the caller's own
-- `POST /life-areas` — Add a private life area for the caller
-- `PATCH /life-areas/:id/archive` — Archive one of the caller's own areas
+- `GET /life-areas?archived=false` — The organization's shared areas plus the caller's own; `archived=true` lists the caller's archived ones
+- `POST /life-areas` (`@Roles('MEMBER')`) — Add a private life area (name and colour) for the caller; 409 if the name matches one they can already see or have archived, ignoring case
+- `PATCH /life-areas/:id/archive` (`@Roles('MEMBER')`) — Archive or restore one of the caller's own areas; 403 for a shared area, 404 for someone else's. Its habits stay active and editable, but it takes no new ones
 - `GET /habits?archived=false`
 - `POST /habits`
 - `PUT /habits/:id`

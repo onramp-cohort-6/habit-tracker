@@ -2,6 +2,7 @@ import type { User } from '@repo/db';
 import { HabitsController } from './habits.controller';
 import { HabitsService } from './habits.service';
 import { LifeAreasController } from './life-areas.controller';
+import { LifeAreasService } from './life-areas.service';
 
 describe('Habits & LifeAreas Controllers', () => {
   const user = {
@@ -9,33 +10,46 @@ describe('Habits & LifeAreas Controllers', () => {
     organizationId: '22222222-2222-4222-8222-222222222222',
   } as User;
 
-  const listLifeAreas = jest.fn();
   const listHabits = jest.fn();
   const create = jest.fn();
   const update = jest.fn();
   const setArchived = jest.fn();
 
   const habitsService = {
-    listLifeAreas,
     listHabits,
     create,
     update,
     setArchived,
   } as unknown as HabitsService;
 
-  const lifeAreasController = new LifeAreasController(habitsService);
+  const lifeAreas = {
+    list: jest.fn(),
+    create: jest.fn(),
+    setArchived: jest.fn(),
+  };
+  const lifeAreasController = new LifeAreasController(
+    lifeAreas as unknown as LifeAreasService,
+  );
   const habitsController = new HabitsController(habitsService);
 
   beforeEach(() => {
     jest.resetAllMocks();
   });
 
-  it('delegates GET /life-areas to HabitsService.listLifeAreas', async () => {
-    listLifeAreas.mockResolvedValue({ lifeAreas: [] });
-    await expect(lifeAreasController.list(user)).resolves.toEqual({
-      lifeAreas: [],
+  it('delegates the /life-areas routes to LifeAreasService', async () => {
+    const areaId = '33333333-3333-4333-8333-333333333333';
+
+    await lifeAreasController.list(user, { archived: false });
+    expect(lifeAreas.list).toHaveBeenCalledWith(user, { archived: false });
+
+    const input = { name: 'Music', colorHex: '#DB2777' } as const;
+    await lifeAreasController.create(user, input);
+    expect(lifeAreas.create).toHaveBeenCalledWith(user, input);
+
+    await lifeAreasController.archive(user, areaId, { isArchived: true });
+    expect(lifeAreas.setArchived).toHaveBeenCalledWith(user, areaId, {
+      isArchived: true,
     });
-    expect(listLifeAreas).toHaveBeenCalledWith(user);
   });
 
   it('delegates GET /habits to HabitsService.listHabits', async () => {
