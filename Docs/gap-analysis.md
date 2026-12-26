@@ -22,6 +22,9 @@ This document tracks the remaining gaps and docs-vs-code discrepancies as of com
 - **`FULL_HABITS` Sharing Scope**
   - Documented in [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md#member-sharing-consent) and defined in [schema.prisma](../packages/database/prisma/schema.prisma) plus RLS policies.
   - Explicitly not offered yet in [sharing-scope.schema.ts](../packages/contracts/src/sharing-consent/sharing-scope.schema.ts). Only `NONE` and `SUMMARY_ONLY` are surfaced in the UI and [organization-dashboard.service.ts](../apps/api/src/dashboard/organization-dashboard.service.ts).
+- **Split Habits & Goals from Profile Tabs**
+  - [profile-editor.tsx](../apps/web/components/profile/profile-editor.tsx) currently combines personal profile details (`About you`, phone number, bio, and coach visibility) with goals (`GoalFields`) and wellbeing inputs in a single `/profile` view.
+  - Split habits and goals out from the profile tabs so personal account/profile details are separated from habit and goal management.
 
 ---
 
