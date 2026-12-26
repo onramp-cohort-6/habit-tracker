@@ -37,7 +37,7 @@ Multi-organization isolation and member privacy form the primary security bounda
 - `withTenantContext` also switches the transaction to the `cadence_app` database role. The API's own connection is a superuser, which skips RLS, so **a query outside `withTenantContext` is not protected by Layer 2**.
 - **Life areas**: shared areas (no `userId`) are readable by the whole organization, and nobody can change them through the tenant role. A private area can be read and written only by its member.
 - **Organization invites**: only the organization's own `COACH` and `ORG_ADMIN` can read or write them.
-- **Background jobs** have no signed-in user. They use `jobTenantContext(organizationId, userId?)`, which carries no role, so a job never gains coach or admin access.
+- **Background jobs** have no signed-in user. They use `jobTenantContext(organizationId, userId?)`, which carries no role, so a job never gains coach or admin access. There is one exception: the weekly program insight schedule reads an organization's dashboard through `aggregateTenantContext(organizationId)`, which has the `COACH` role and no user, because the dashboard functions answer only a coach or admin. It is used for that read alone, and the `k >= 5` rule still applies.
 
 #### What runs outside the tenant role, and why
 
@@ -48,6 +48,7 @@ Every other tenant query runs inside `withTenantContext`. Add to this list only 
 | `auth/*` (sign-in, sessions, signup, invite acceptance) | Runs before there is a tenant. An invite is found by the unique hash of its token and claimed once. Signup also creates the organization's shared life areas.                                                         |
 | `HabitAdjustmentsService.runDailySweep`                 | One read across all active organizations to find struggling habits. Each job it creates is saved within its own organization.                                                                                         |
 | `WeeklyInsightsScheduler`                               | Lists active organizations and their members (`Organization` and `User` only). Each job is saved within its own organization.                                                                                         |
+| `ProgramInsightsScheduler`                              | Lists active organizations (`Organization` only). Each one is read and saved within its own organization.                                                                                                             |
 | Owner lookups in the AI job handlers                    | Read the job's `User` row, filtered by `organizationId`, to build the tenant context.                                                                                                                                 |
 | `organizations.service.ts`                              | `SUPER_ADMIN` approves organizations across the platform.                                                                                                                                                             |
 | `User` and `Organization` tables                        | No RLS policy. Sign-in needs `User` before a tenant is known, and `Organization` has no `organizationId`. Services filter them by `organizationId` and never return the name or email of a member who has not shared. |

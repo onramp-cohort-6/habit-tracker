@@ -12,6 +12,7 @@ import { AiHandlerRegistry } from '../ai-coaching/ai-handler-registry.service';
 import { OrganizationDashboardService } from '../dashboard/organization-dashboard.service';
 import {
   programInsightIdempotencyKey,
+  programInsightWeeklyKey,
   ProgramInsightsService,
 } from './program-insights.service';
 
@@ -37,7 +38,10 @@ describe('ProgramInsightsService', () => {
   };
   const jobs = { enqueue: jest.fn() };
   const registry = { register: jest.fn() };
-  const dashboardService = { getOrganizationDashboard: jest.fn() };
+  const dashboardService = {
+    getOrganizationDashboard: jest.fn(),
+    getScheduledOrganizationDashboard: jest.fn(),
+  };
   const provider = { generateProgramInsight: jest.fn() };
   const runInTenantContext = (
     _user: unknown,
@@ -67,6 +71,9 @@ describe('ProgramInsightsService', () => {
     jest.resetAllMocks();
     prisma.aiJob.findFirst.mockResolvedValue(null);
     dashboardService.getOrganizationDashboard.mockResolvedValue(
+      visibleDashboard,
+    );
+    dashboardService.getScheduledOrganizationDashboard.mockResolvedValue(
       visibleDashboard,
     );
     jobs.enqueue.mockResolvedValue({
@@ -269,5 +276,119 @@ describe('ProgramInsightsService', () => {
     expect(result.nextGenerationAt).toEqual(
       new Date('2026-12-21T11:00:00.000Z'),
     );
+  });
+
+  it('keeps the hourly limit when a scheduled job is the newest one', async () => {
+    const hourKey = programInsightIdempotencyKey(organizationId, NOW);
+    prisma.aiProgramInsight.findMany.mockResolvedValue([]);
+    const scheduledJob = {
+      id: 'scheduled-job',
+      jobType: 'PROGRAM_INSIGHT',
+      status: 'QUEUED',
+      createdAt: NOW,
+      lastError: null,
+    };
+    const answer =
+      (manualRequest: { id: string } | null) =>
+      ({ where }: { where: { idempotencyKey?: string } }) =>
+        Promise.resolve(
+          where.idempotencyKey === hourKey ? manualRequest : scheduledJob,
+        );
+
+    prisma.aiJob.findFirst.mockImplementation(answer({ id: 'manual-job' }));
+    const limited = await service.list(coach);
+    expect(limited.latestJob?.id).toBe('scheduled-job');
+    expect(limited.nextGenerationAt).toEqual(
+      new Date('2026-12-21T11:00:00.000Z'),
+    );
+
+    // The scheduled job alone does not use up the manual request
+    prisma.aiJob.findFirst.mockImplementation(answer(null));
+    expect((await service.list(coach)).nextGenerationAt).toBeNull();
+  });
+
+  describe('enqueueWeekly', () => {
+    const week = '2026-12-21';
+    const weeklyKey = programInsightWeeklyKey(organizationId, week);
+
+    it('uses a valid key that differs per week and from the hourly key', () => {
+      expect(weeklyKey).toMatch(/^[A-Za-z0-9_-]{1,200}$/);
+      expect(weeklyKey).not.toBe(
+        programInsightWeeklyKey(organizationId, '2026-12-28'),
+      );
+      expect(weeklyKey).not.toBe(
+        programInsightIdempotencyKey(organizationId, NOW),
+      );
+    });
+
+    it('queues the aggregate-only context under the weekly key', async () => {
+      await expect(service.enqueueWeekly(organizationId, week)).resolves.toBe(
+        true,
+      );
+      expect(
+        dashboardService.getScheduledOrganizationDashboard,
+      ).toHaveBeenCalledWith(organizationId);
+      expect(prisma.aiJob.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { organizationId, idempotencyKey: weeklyKey },
+        }),
+      );
+      expect(jobs.enqueue).toHaveBeenCalledWith(
+        'PROGRAM_INSIGHT',
+        organizationId,
+        null,
+        expect.objectContaining({ activeMemberCount: 6 }),
+        weeklyKey,
+      );
+    });
+
+    it.each(['QUEUED', 'PROCESSING', 'SUCCEEDED', 'FAILED'])(
+      "skips an organisation whose job this week is already %s, even if today's numbers differ",
+      async (status) => {
+        prisma.aiJob.findFirst.mockResolvedValue({
+          status,
+          bullmqJobId: weeklyKey,
+          payload: context,
+        });
+        await expect(service.enqueueWeekly(organizationId, week)).resolves.toBe(
+          false,
+        );
+        expect(jobs.enqueue).not.toHaveBeenCalled();
+      },
+    );
+
+    it('publishes a job Redis missed, with its saved payload', async () => {
+      prisma.aiJob.findFirst.mockResolvedValue({
+        status: 'QUEUED',
+        bullmqJobId: null,
+        payload: context,
+      });
+      await expect(service.enqueueWeekly(organizationId, week)).resolves.toBe(
+        true,
+      );
+      expect(jobs.enqueue).toHaveBeenCalledWith(
+        'PROGRAM_INSIGHT',
+        organizationId,
+        null,
+        context,
+        weeklyKey,
+      );
+      expect(
+        dashboardService.getScheduledOrganizationDashboard,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('skips a suppressed organisation (k < 5) without an error', async () => {
+      dashboardService.getScheduledOrganizationDashboard.mockResolvedValue({
+        ...visibleDashboard,
+        suppressed: true,
+        lifeAreas: null,
+        trend: null,
+      });
+      await expect(service.enqueueWeekly(organizationId, week)).resolves.toBe(
+        false,
+      );
+      expect(jobs.enqueue).not.toHaveBeenCalled();
+    });
   });
 });

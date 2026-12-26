@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Habit, HabitCheckIn, User } from '@repo/db';
 import type { OrganizationDashboardResponse } from '@repo/contracts';
-import { PrismaService } from '../database/prisma.service';
+import {
+  aggregateTenantContext,
+  PrismaService,
+  type AggregateTenantContext,
+  type TenantContextUser,
+} from '../database/prisma.service';
 import {
   fromDbDate,
   HABIT_LIFE_AREA_SELECT,
@@ -57,11 +62,36 @@ export class OrganizationDashboardService {
   async getOrganizationDashboard(
     caller: User,
   ): Promise<OrganizationDashboardResponse> {
-    const organizationId = requireOrganizationId(caller);
-    const today = localDateFor(this.now(), caller.timezone || 'UTC');
+    return this.computeDashboard(
+      caller,
+      requireOrganizationId(caller),
+      caller.timezone || 'UTC',
+    );
+  }
+
+  /**
+   * The same dashboard for a scheduled job, which has no signed-in coach.
+   * Dated in UTC, like the schedule.
+   */
+  async getScheduledOrganizationDashboard(
+    organizationId: string,
+  ): Promise<OrganizationDashboardResponse> {
+    return this.computeDashboard(
+      aggregateTenantContext(organizationId),
+      organizationId,
+      'UTC',
+    );
+  }
+
+  private async computeDashboard(
+    tenant: TenantContextUser | AggregateTenantContext,
+    organizationId: string,
+    timezone: string,
+  ): Promise<OrganizationDashboardResponse> {
+    const today = localDateFor(this.now(), timezone);
 
     const { lifeAreas, members, habitRows, checkInRows } =
-      await this.prisma.withTenantContext(caller, async (tx) => ({
+      await this.prisma.withTenantContext(tenant, async (tx) => ({
         // Shared areas only: a member's private areas never reach coaches
         lifeAreas: await tx.lifeArea.findMany({
           where: { organizationId, userId: null, isArchived: false },

@@ -39,6 +39,14 @@ export function programInsightIdempotencyKey(
   return `program-insight-${organizationId}-${Math.floor(now.getTime() / HOUR_MS)}`;
 }
 
+/** One scheduled request per organisation per UTC ISO week. */
+export function programInsightWeeklyKey(
+  organizationId: string,
+  weekStartDate: string,
+): string {
+  return `program-insight-weekly-${organizationId}-${weekStartDate}`;
+}
+
 function nextHour(now: Date): Date {
   return new Date((Math.floor(now.getTime() / HOUR_MS) + 1) * HOUR_MS);
 }
@@ -77,6 +85,11 @@ export class ProgramInsightsService {
         where: { organizationId, jobType: 'PROGRAM_INSIGHT', userId: null },
         orderBy: { createdAt: 'desc' },
       });
+      // Looked up by key: a scheduled job may be newer than this hour's request
+      const requestedThisHour = await tx.aiJob.findFirst({
+        where: { organizationId, idempotencyKey: hourKey },
+        select: { id: true },
+      });
 
       return {
         insights: insights.map((insight) => ({
@@ -94,8 +107,7 @@ export class ProgramInsightsService {
           createdAt: latestJob.createdAt,
           lastError: latestJob.lastError,
         },
-        nextGenerationAt:
-          latestJob?.idempotencyKey === hourKey ? nextHour(now) : null,
+        nextGenerationAt: requestedThisHour ? nextHour(now) : null,
       };
     });
   }
@@ -156,6 +168,51 @@ export class ProgramInsightsService {
     );
     this.logger.log(`Queued program insight ${job.id} for ${organizationId}`);
     return { job: { id: job.id, jobType: job.jobType, status: job.status } };
+  }
+
+  /**
+   * Queues the week's scheduled insight. Returns false when there is nothing
+   * to queue: already queued this week, or too few active members (k < 5).
+   * Safe to run again, and separate from the manual button's hourly limit.
+   */
+  async enqueueWeekly(
+    organizationId: string,
+    weekStartDate: string,
+  ): Promise<boolean> {
+    const idempotencyKey = programInsightWeeklyKey(
+      organizationId,
+      weekStartDate,
+    );
+    const existing = await this.prisma.withTenantContext(
+      jobTenantContext(organizationId),
+      (tx) =>
+        tx.aiJob.findFirst({
+          where: { organizationId, idempotencyKey },
+          select: { status: true, bullmqJobId: true, payload: true },
+        }),
+    );
+    // Saved but never published (Redis was down): publish it with its saved
+    // numbers, since AiJobsService rejects a reused key with different ones.
+    const unpublished = existing?.status === 'QUEUED' && !existing.bullmqJobId;
+    if (existing && !unpublished) return false;
+
+    const payload = existing
+      ? existing.payload
+      : buildProgramInsightContext(
+          await this.dashboard.getScheduledOrganizationDashboard(
+            organizationId,
+          ),
+        );
+    if (!payload) return false;
+
+    await this.jobs.enqueue(
+      'PROGRAM_INSIGHT',
+      organizationId,
+      null,
+      payload,
+      idempotencyKey,
+    );
+    return true;
   }
 
   /**

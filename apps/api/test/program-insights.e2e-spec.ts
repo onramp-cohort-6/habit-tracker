@@ -10,7 +10,12 @@ import {
   programInsightListResponseSchema,
   type AiQueueJob,
 } from '@repo/contracts';
-import { createDefaultLifeAreas, type UserRole } from '@repo/db';
+import {
+  createDefaultLifeAreas,
+  type OrganizationStatus,
+  type Prisma,
+  type UserRole,
+} from '@repo/db';
 import { AppModule } from '../src/app.module';
 import { setupApp } from '../src/app.setup';
 import { PrismaService } from '../src/database/prisma.service';
@@ -20,6 +25,12 @@ import { AI_COACHING_QUEUE } from '../src/ai-coaching/ai-coaching.constants';
 import { AI_COACH_PROVIDER } from '../src/ai-coaching/ai-coach.provider';
 import { StubAiCoachProvider } from '../src/ai-coaching/stub-ai-coach.provider';
 import { localDateFor } from '../src/dashboard';
+import {
+  PROGRAM_INSIGHT_SCHEDULE_ID,
+  PROGRAM_INSIGHT_SCHEDULE_QUEUE,
+} from '../src/program-insights/program-insights.constants';
+import { ProgramInsightsScheduler } from '../src/program-insights/program-insights.scheduler';
+import { ProgramInsightsService } from '../src/program-insights/program-insights.service';
 
 // Needs Postgres and Redis: run `npm run services:init` first
 describe('AI Program Insights (e2e)', () => {
@@ -27,6 +38,7 @@ describe('AI Program Insights (e2e)', () => {
   let prisma: PrismaService;
   let sessions: SessionService;
   let queue: Queue<AiQueueJob>;
+  let scheduleQueue: Queue;
   const runId = randomBytes(4).toString('hex');
   const userIds: string[] = [];
   const organizationIds: string[] = [];
@@ -50,15 +62,19 @@ describe('AI Program Insights (e2e)', () => {
     return created;
   }
 
-  /** An ACTIVE org with a coach and `active` members who checked in today. */
-  async function organization(label: string, active: number) {
+  /** An org with a coach and `active` members who checked in today. */
+  async function organization(
+    label: string,
+    active: number,
+    status: OrganizationStatus = 'ACTIVE',
+  ) {
     const admin = await user(null, 'ORG_ADMIN');
     const org = await prisma.organization.create({
       data: {
         name: `Insight ${label} ${runId}`,
         slug: `e2e-insight-${label}-${runId}`,
         type: 'ORGANIZATION',
-        status: 'ACTIVE',
+        status,
         createdById: admin.id,
       },
     });
@@ -71,31 +87,63 @@ describe('AI Program Insights (e2e)', () => {
     const health = await prisma.lifeArea.findFirstOrThrow({
       where: { organizationId: org.id, userId: null, key: 'health' },
     });
-    for (let i = 0; i < active; i++) {
-      const member = await user(org.id, 'MEMBER');
-      const habit = await prisma.habit.create({
-        data: {
-          organizationId: org.id,
-          userId: member.id,
-          lifeAreaId: health.id,
-          title: `Secret habit ${runId}`,
-          frequencyType: 'DAILY',
-        },
-      });
-      await prisma.habitCheckIn.create({
-        data: {
-          organizationId: org.id,
-          userId: member.id,
-          habitId: habit.id,
-          checkInDate: new Date(`${localDateFor(new Date(), 'UTC')}T00:00:00Z`),
-          status: 'COMPLETED',
-          note: `Private note ${runId}`,
-        },
-      });
-    }
+    for (let i = 0; i < active; i++) await activeMember(org.id, health.id);
     const coach = await user(org.id, 'COACH');
-    return { id: org.id, coach: await signIn(coach.id) };
+    return {
+      id: org.id,
+      healthId: health.id,
+      coach: await signIn(coach.id),
+    };
   }
+
+  async function activeMember(organizationId: string, lifeAreaId: string) {
+    const member = await user(organizationId, 'MEMBER');
+    const habit = await prisma.habit.create({
+      data: {
+        organizationId,
+        userId: member.id,
+        lifeAreaId,
+        title: `Secret habit ${runId}`,
+        frequencyType: 'DAILY',
+      },
+    });
+    await prisma.habitCheckIn.create({
+      data: {
+        organizationId,
+        userId: member.id,
+        habitId: habit.id,
+        checkInDate: new Date(`${localDateFor(new Date(), 'UTC')}T00:00:00Z`),
+        status: 'COMPLETED',
+        note: `Private note ${runId}`,
+      },
+    });
+  }
+
+  /**
+   * The real scheduler and its real filter, limited to this test's
+   * organizations so a run never queues jobs for other local data.
+   */
+  function scheduler() {
+    const scoped = {
+      organization: {
+        findMany: (args: Prisma.OrganizationFindManyArgs) =>
+          prisma.organization.findMany({
+            ...args,
+            where: { AND: [args.where ?? {}, { id: { in: organizationIds } }] },
+          }),
+      },
+    } as unknown as PrismaService;
+    return new ProgramInsightsScheduler(
+      scoped,
+      app.get(ProgramInsightsService),
+      scheduleQueue,
+    );
+  }
+
+  const programJobs = (organizationId: string) =>
+    prisma.aiJob.findMany({
+      where: { organizationId, jobType: 'PROGRAM_INSIGHT' },
+    });
 
   async function waitForInsight(organizationId: string) {
     for (let attempt = 0; attempt < 150; attempt++) {
@@ -121,6 +169,14 @@ describe('AI Program Insights (e2e)', () => {
             prefix: `e2e-insight-${runId}`,
           }),
       })
+      .overrideProvider(getQueueToken(PROGRAM_INSIGHT_SCHEDULE_QUEUE))
+      .useFactory({
+        factory: () =>
+          new Queue(PROGRAM_INSIGHT_SCHEDULE_QUEUE, {
+            connection: { url: process.env.REDIS_URL },
+            prefix: `e2e-insight-${runId}`,
+          }),
+      })
       .compile();
     app = fixture.createNestApplication();
     setupApp(app);
@@ -128,10 +184,12 @@ describe('AI Program Insights (e2e)', () => {
     prisma = app.get(PrismaService);
     sessions = app.get(SessionService);
     queue = app.get(getQueueToken(AI_COACHING_QUEUE));
+    scheduleQueue = app.get(getQueueToken(PROGRAM_INSIGHT_SCHEDULE_QUEUE));
   }, 30000);
 
   afterAll(async () => {
     if (queue) await queue.obliterate({ force: true });
+    if (scheduleQueue) await scheduleQueue.obliterate({ force: true });
     if (sessions)
       await Promise.all(
         userIds.map((id) => sessions.deleteAllUserSessions(id)),
@@ -145,6 +203,7 @@ describe('AI Program Insights (e2e)', () => {
     }
     await app?.close();
     await queue?.close();
+    await scheduleQueue?.close();
   });
 
   const http = () => request(app.getHttpServer());
@@ -217,4 +276,57 @@ describe('AI Program Insights (e2e)', () => {
       nextGenerationAt: null,
     });
   }, 30000);
+
+  it('schedules one insight per eligible organization per week, beside the manual button', async () => {
+    const eligible = await organization('weekly', 5);
+    const small = await organization('weekly-small', 4);
+    const pending = await organization('weekly-pending', 5, 'PENDING');
+    const suspended = await organization('weekly-suspended', 5, 'SUSPENDED');
+    const monday = new Date('2026-12-21T06:00:00Z');
+
+    await scheduler().enqueueOrganizations(monday);
+    const insight = await waitForInsight(eligible.id);
+    expect(insight.activeMemberCount).toBe(5);
+    expect(JSON.stringify(insight.aggregateSnapshot)).not.toContain(runId);
+
+    // The same week again, with different numbers: still one job
+    await activeMember(eligible.id, eligible.healthId);
+    await scheduler().enqueueOrganizations(new Date('2026-12-27T23:59:00Z'));
+    expect(await programJobs(eligible.id)).toHaveLength(1);
+    for (const skipped of [small, pending, suspended])
+      expect(await programJobs(skipped.id)).toHaveLength(0);
+
+    // The scheduled insight is visible and leaves the manual request free
+    const listed = await http()
+      .get('/ai/program-insights')
+      .set('Cookie', eligible.coach)
+      .expect(200);
+    const list = programInsightListResponseSchema.parse(listed.body);
+    expect(list.insights.map((item) => item.id)).toEqual([insight.id]);
+    expect(list.nextGenerationAt).toBeNull();
+    await http()
+      .post('/ai/program-insights/generate')
+      .set('Cookie', eligible.coach)
+      .expect(202);
+    await http()
+      .post('/ai/program-insights/generate')
+      .set('Cookie', eligible.coach)
+      .expect(429);
+
+    // The next week gets its own job
+    await scheduler().enqueueOrganizations(new Date('2026-12-28T06:00:00Z'));
+    expect(await programJobs(eligible.id)).toHaveLength(3);
+  }, 30000);
+
+  it('stores one repeatable schedule for Monday 06:00 UTC', async () => {
+    await scheduler().register();
+    await scheduler().register();
+    expect(await scheduleQueue.getJobSchedulers()).toHaveLength(1);
+    const schedule = await scheduleQueue.getJobScheduler(
+      PROGRAM_INSIGHT_SCHEDULE_ID,
+    );
+    expect(schedule).toMatchObject({ pattern: '0 0 6 * * 1', tz: 'UTC' });
+    const next = new Date(schedule!.next!);
+    expect([next.getUTCDay(), next.getUTCHours()]).toEqual([1, 6]);
+  });
 });

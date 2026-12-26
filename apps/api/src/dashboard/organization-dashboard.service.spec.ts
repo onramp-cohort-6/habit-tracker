@@ -84,6 +84,19 @@ describe('OrganizationDashboardService', () => {
     );
   });
 
+  it('reads one organization as a coach without a user for a scheduled job', async () => {
+    const result =
+      await service.getScheduledOrganizationDashboard(organizationId);
+
+    expect(prisma.withTenantContext).toHaveBeenCalledTimes(1);
+    expect(prisma.withTenantContext).toHaveBeenCalledWith(
+      { id: null, organizationId, role: 'COACH' },
+      expect.any(Function),
+    );
+    expect(result.asOfDate).toBe('2026-12-20');
+    expect(result.suppressed).toBe(true);
+  });
+
   it('reads member data only through the dashboard functions', async () => {
     await service.getOrganizationDashboard(coach);
 

@@ -28,6 +28,25 @@ export function jobTenantContext(
   return { id: userId, organizationId, role: null };
 }
 
+/**
+ * Tenant context for one scheduled read of an organization's aggregates. The
+ * `organization_dashboard_*` functions answer only a coach or admin, so it
+ * carries the `COACH` role, with no user. Use it only for that read, and only
+ * where the result goes through the k >= 5 rule; other jobs use
+ * {@link jobTenantContext}.
+ */
+export interface AggregateTenantContext {
+  readonly id: null;
+  readonly organizationId: string;
+  readonly role: 'COACH';
+}
+
+export function aggregateTenantContext(
+  organizationId: string,
+): AggregateTenantContext {
+  return { id: null, organizationId, role: 'COACH' };
+}
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   constructor() {
@@ -47,7 +66,7 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
    * `organizationId` filter still cannot see another tenant's rows.
    */
   async withTenantContext<T>(
-    user: TenantContextUser | JobTenantContext,
+    user: TenantContextUser | JobTenantContext | AggregateTenantContext,
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     return this.$transaction(async (tx) => {
