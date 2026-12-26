@@ -38,7 +38,10 @@ test('a member adds a private life area, uses it, archives and restores it', asy
   await test.step('add an area; a repeated name is explained', async () => {
     await page.getByRole('button', { name: 'Manage areas' }).click();
     await dialog.getByLabel('New area name').fill('Music');
-    await dialog.getByLabel('Cyan').check({ force: true });
+    // Click the swatch, as a person does: the radio itself is visually hidden
+    const cyan = page.getByRole('radio', { name: 'Cyan' });
+    await dialog.locator('label').filter({ has: cyan }).click();
+    await expect(cyan).toBeChecked();
     await dialog.getByRole('button', { name: 'Add Area' }).click();
     await expect(
       dialog.getByRole('button', { name: 'Archive Music' }),
