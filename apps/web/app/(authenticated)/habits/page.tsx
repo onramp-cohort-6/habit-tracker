@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { HabitResponse } from '@repo/contracts';
 import { getLifeAreaStyle } from '@/components/brand/life-areas';
@@ -16,6 +16,7 @@ import {
   getLocalTodayIso,
 } from '@/components/habits/frequency-utils';
 import { useHabitModal } from '@/components/habits/habit-modal-context';
+import { LifeAreasDialog } from '@/components/habits/life-areas-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { useUser } from '@/hooks/use-auth';
@@ -33,9 +34,14 @@ export default function HabitsPage() {
   const [statusFilter, setStatusFilter] = useState<'active' | 'archived'>(
     'active',
   );
-  const [areaFilterId, setAreaFilterId] = useState<string | undefined>(
+  const [isManagingAreas, setIsManagingAreas] = useState(false);
+  const [selectedAreaId, setSelectedAreaId] = useState<string | undefined>(
     undefined,
   );
+  // Archiving the selected area removes its filter
+  const areaFilterId = lifeAreas.some((area) => area.id === selectedAreaId)
+    ? selectedAreaId
+    : undefined;
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -147,7 +153,7 @@ export default function HabitsPage() {
                     key={area.id}
                     type="button"
                     onClick={() =>
-                      setAreaFilterId(selected ? undefined : area.id)
+                      setSelectedAreaId(selected ? undefined : area.id)
                     }
                     className={cn(
                       'cursor-pointer rounded-full px-2.5 py-1 font-body text-label-sm transition-all',
@@ -162,6 +168,14 @@ export default function HabitsPage() {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => setIsManagingAreas(true)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-outline-variant px-2.5 py-1 font-body text-label-sm text-on-surface-variant transition-colors hover:text-on-surface"
+              >
+                <Settings2 className="h-3.5 w-3.5" aria-hidden />
+                Manage areas
+              </button>
             </div>
           </div>
 
@@ -308,6 +322,11 @@ export default function HabitsPage() {
           )}
         </section>
       </main>
+
+      <LifeAreasDialog
+        open={isManagingAreas}
+        onOpenChange={setIsManagingAreas}
+      />
     </div>
   );
 }

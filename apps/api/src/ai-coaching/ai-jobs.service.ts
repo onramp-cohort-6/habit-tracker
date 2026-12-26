@@ -15,8 +15,13 @@ import type {
   AiJobStatusListResponse,
   AiQueueJob,
 } from '@repo/contracts';
-import { PrismaService } from '../database/prisma.service';
+import { jobTenantContext, PrismaService } from '../database/prisma.service';
 import { AI_COACHING_QUEUE, AI_JOB_OPTIONS } from './ai-coaching.constants';
+
+type NewAiJob = Pick<
+  AiJob,
+  'organizationId' | 'userId' | 'jobType' | 'idempotencyKey'
+> & { payload: z.infer<ReturnType<typeof z.json>> };
 
 @Injectable()
 export class AiJobsService {
@@ -27,14 +32,17 @@ export class AiJobsService {
     @InjectQueue(AI_COACHING_QUEUE) private readonly queue: Queue<AiQueueJob>,
   ) {}
 
-  /** Reserve inside a caller's transaction; publish with enqueue after commit. */
+  /**
+   * Saves the job row, inside the caller's transaction when `db` is given;
+   * publish with enqueue after commit.
+   */
   async reserve(
     type: AiJobType,
     organizationId: string,
     userId: string | null,
     payload: unknown,
     idempotencyKey: string,
-    db: PrismaService | Prisma.TransactionClient = this.prisma,
+    db?: Prisma.TransactionClient,
   ): Promise<AiJob> {
     // BullMQ custom IDs cannot contain ':' or consist only of digits.
     if (
@@ -54,15 +62,29 @@ export class AiJobsService {
     if (!parsed.success)
       throw new BadRequestException('AI job payload must be JSON');
 
+    const job = {
+      organizationId,
+      userId,
+      jobType: type,
+      idempotencyKey,
+      payload: parsed.data,
+    };
+    return db
+      ? this.saveOnce(db, job)
+      : this.prisma.withTenantContext(
+          jobTenantContext(organizationId, userId),
+          (tx) => this.saveOnce(tx, job),
+        );
+  }
+
+  private async saveOnce(
+    db: Prisma.TransactionClient,
+    { payload, ...job }: NewAiJob,
+  ): Promise<AiJob> {
+    const { organizationId, userId, jobType, idempotencyKey } = job;
     // The database constraint arbitrates concurrent requests across API instances.
     await db.aiJob.createMany({
-      data: {
-        organizationId,
-        userId,
-        jobType: type,
-        idempotencyKey,
-        payload: parsed.data === null ? Prisma.JsonNull : parsed.data,
-      },
+      data: { ...job, payload: payload === null ? Prisma.JsonNull : payload },
       skipDuplicates: true,
     });
     const record = await db.aiJob.findFirst({
@@ -70,9 +92,9 @@ export class AiJobsService {
     });
     if (
       !record ||
-      record.jobType !== type ||
+      record.jobType !== jobType ||
       record.userId !== userId ||
-      !isDeepStrictEqual(record.payload, parsed.data)
+      !isDeepStrictEqual(record.payload, payload)
     ) {
       throw new ConflictException(
         'This idempotency key is already used for a different AI job',
@@ -104,10 +126,14 @@ export class AiJobsService {
       { aiJobId: record.id, organizationId },
       { ...AI_JOB_OPTIONS, jobId: idempotencyKey },
     );
-    await this.prisma.aiJob.updateMany({
-      where: { id: record.id, organizationId, bullmqJobId: null },
-      data: { bullmqJobId: idempotencyKey },
-    });
+    await this.prisma.withTenantContext(
+      jobTenantContext(organizationId, userId),
+      (tx) =>
+        tx.aiJob.updateMany({
+          where: { id: record.id, organizationId, bullmqJobId: null },
+          data: { bullmqJobId: idempotencyKey },
+        }),
+    );
     this.logger.log(`Enqueued AI job ${record.id} (${type})`);
     return { ...record, bullmqJobId: idempotencyKey };
   }
@@ -149,24 +175,27 @@ export class AiJobsService {
   }
 
   async inFlight(caller: User): Promise<AiJobStatusListResponse> {
-    if (!caller.organizationId)
+    const { organizationId } = caller;
+    if (!organizationId)
       throw new ForbiddenException('An organization is required for AI jobs');
     const canSeeProgramJobs =
       caller.role === 'COACH' || caller.role === 'ORG_ADMIN';
-    const jobs = await this.prisma.aiJob.findMany({
-      where: {
-        organizationId: caller.organizationId,
-        status: { in: ['QUEUED', 'PROCESSING'] },
-        OR: [
-          { userId: caller.id },
-          ...(canSeeProgramJobs
-            ? [{ userId: null, jobType: 'PROGRAM_INSIGHT' as const }]
-            : []),
-        ],
-      },
-      select: { id: true, jobType: true, status: true },
-      orderBy: { createdAt: 'asc' },
-    });
+    const jobs = await this.prisma.withTenantContext(caller, (tx) =>
+      tx.aiJob.findMany({
+        where: {
+          organizationId,
+          status: { in: ['QUEUED', 'PROCESSING'] },
+          OR: [
+            { userId: caller.id },
+            ...(canSeeProgramJobs
+              ? [{ userId: null, jobType: 'PROGRAM_INSIGHT' as const }]
+              : []),
+          ],
+        },
+        select: { id: true, jobType: true, status: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    );
     return { jobs };
   }
 
@@ -175,31 +204,49 @@ export class AiJobsService {
     organizationId: string,
     attempt: number,
   ): Promise<AiJob | null> {
-    const record = await this.prisma.aiJob.findFirst({
-      where: { id, organizationId },
-    });
-    if (!record) throw new Error('AI job does not exist in this organization');
-    if (record.status === 'SUCCEEDED' || record.status === 'FAILED')
-      return null;
-    const updated = await this.prisma.aiJob.updateMany({
-      where: { id, organizationId, status: { in: ['QUEUED', 'PROCESSING'] } },
-      data: { status: 'PROCESSING', attempts: attempt, processedAt: null },
-    });
-    return updated.count
-      ? {
-          ...record,
-          status: 'PROCESSING',
-          attempts: attempt,
-          processedAt: null,
-        }
-      : null;
+    return this.prisma.withTenantContext(
+      jobTenantContext(organizationId),
+      async (tx) => {
+        const record = await tx.aiJob.findFirst({
+          where: { id, organizationId },
+        });
+        if (!record)
+          throw new Error('AI job does not exist in this organization');
+        if (record.status === 'SUCCEEDED' || record.status === 'FAILED')
+          return null;
+        const updated = await tx.aiJob.updateMany({
+          where: {
+            id,
+            organizationId,
+            status: { in: ['QUEUED', 'PROCESSING'] },
+          },
+          data: { status: 'PROCESSING', attempts: attempt, processedAt: null },
+        });
+        return updated.count
+          ? {
+              ...record,
+              status: 'PROCESSING',
+              attempts: attempt,
+              processedAt: null,
+            }
+          : null;
+      },
+    );
   }
 
   async succeed(id: string, organizationId: string): Promise<void> {
-    await this.prisma.aiJob.updateMany({
-      where: { id, organizationId, status: 'PROCESSING' },
-      data: { status: 'SUCCEEDED', lastError: null, processedAt: new Date() },
-    });
+    await this.prisma.withTenantContext(
+      jobTenantContext(organizationId),
+      (tx) =>
+        tx.aiJob.updateMany({
+          where: { id, organizationId, status: 'PROCESSING' },
+          data: {
+            status: 'SUCCEEDED',
+            lastError: null,
+            processedAt: new Date(),
+          },
+        }),
+    );
   }
 
   async fail(
@@ -208,13 +255,21 @@ export class AiJobsService {
     error: Error,
     final: boolean,
   ): Promise<void> {
-    await this.prisma.aiJob.updateMany({
-      where: { id, organizationId, status: { in: ['QUEUED', 'PROCESSING'] } },
-      data: {
-        status: final ? 'FAILED' : 'QUEUED',
-        lastError: error.message.slice(0, 2000),
-        processedAt: final ? new Date() : null,
-      },
-    });
+    await this.prisma.withTenantContext(
+      jobTenantContext(organizationId),
+      (tx) =>
+        tx.aiJob.updateMany({
+          where: {
+            id,
+            organizationId,
+            status: { in: ['QUEUED', 'PROCESSING'] },
+          },
+          data: {
+            status: final ? 'FAILED' : 'QUEUED',
+            lastError: error.message.slice(0, 2000),
+            processedAt: final ? new Date() : null,
+          },
+        }),
+    );
   }
 }

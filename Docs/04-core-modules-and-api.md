@@ -106,9 +106,9 @@ Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.
 
 ### Life Areas, Habits & Check-ins
 
-- `GET /life-areas` — The organization's shared areas plus the caller's own
-- `POST /life-areas` — Add a private life area for the caller
-- `PATCH /life-areas/:id/archive` — Archive one of the caller's own areas
+- `GET /life-areas?archived=false` — The organization's shared areas plus the caller's own; `archived=true` lists the caller's archived ones
+- `POST /life-areas` (`@Roles('MEMBER')`) — Add a private life area (name and colour) for the caller; 409 if the name matches one they can already see or have archived, ignoring case
+- `PATCH /life-areas/:id/archive` (`@Roles('MEMBER')`) — Archive or restore one of the caller's own areas; 403 for a shared area, 404 for someone else's. Its habits stay active and editable, but it takes no new ones
 - `GET /habits?archived=false`
 - `POST /habits`
 - `PUT /habits/:id`
@@ -134,7 +134,7 @@ Focused verification: `npm test --workspace=api -- --runInBand profiles ai-jobs.
 - `POST /ai/adjustments/:id/accept` — Forks/updates habit with `parentHabitId` lineage
 - `POST /ai/adjustments/:id/dismiss` — Dismisses and sets 14-day cooldown
 - `GET /ai/program-insights` (`@Roles('ORG_ADMIN', 'COACH')`)
-- `POST /ai/program-insights/generate` (`@Roles('ORG_ADMIN', 'COACH')`) — Rate-limited on-demand organization summary
+- `POST /ai/program-insights/generate` (`@Roles('ORG_ADMIN', 'COACH')`) — Rate-limited on-demand organization summary. A schedule also queues one per week, see [below](#weekly-program-insight-schedule-f12)
 - `GET /ai/jobs/status` — Lightweight status polling for in-flight AI background jobs
 
 ### Recommendation lifecycle (Y6)
@@ -217,3 +217,13 @@ metrics dates, and Refresh insight action. SWR polls only its in-flight job,
 revalidates on completion, and handles failure/connection recovery. Later check-ins
 may change the live dashboard bars while this week's snapshot stays unchanged.
 See the [Y8 browser and API checks](testing/Y8-manual-check.md).
+
+### Weekly program insight schedule (F12)
+
+The `program-insight-schedule` queue upserts one BullMQ scheduler for Monday
+06:00 UTC. The sweep pages through active organizations of type `ORGANIZATION`
+and queues one `PROGRAM_INSIGHT` job each, keyed by organization and UTC ISO week,
+so running it twice adds nothing. Organizations with fewer than 5 active members
+are skipped. If one organization fails, the rest continue and the sweep is then
+retried. The weekly key is separate from the button's hourly key, so a scheduled
+insight never uses up a coach's manual request.

@@ -1,3 +1,5 @@
+import type { LifeAreaColor } from '@repo/contracts';
+
 /** Display order and Cadence design token classes for the four default life areas. */
 export interface LifeAreaStyle {
   key: string;
@@ -90,6 +92,84 @@ const FALLBACK_STYLE: LifeAreaStyle = {
   colorHex: '#505F76',
 };
 
+type CustomAreaStyle = Pick<
+  LifeAreaStyle,
+  | 'dot'
+  | 'dotClass'
+  | 'pill'
+  | 'containerClass'
+  | 'textClass'
+  | 'borderClass'
+  | 'ringBorderClass'
+> & { colorName: string };
+
+/**
+ * Styles for the colours a member can pick for a private area. The classes are
+ * written out in full because Tailwind cannot see names built at runtime.
+ */
+export const CUSTOM_AREA_STYLES: Record<LifeAreaColor, CustomAreaStyle> = {
+  '#DB2777': {
+    colorName: 'Pink',
+    dot: 'bg-[#DB2777]',
+    dotClass: 'bg-[#DB2777]',
+    pill: 'bg-[#FCE7F3] text-[#9D174D]',
+    containerClass: 'bg-[#FCE7F3]',
+    textClass: 'text-[#9D174D]',
+    borderClass: 'border-[#DB2777]',
+    ringBorderClass: 'border-2 border-[#DB2777] bg-[#FCE7F3]/40',
+  },
+  '#DC2626': {
+    colorName: 'Red',
+    dot: 'bg-[#DC2626]',
+    dotClass: 'bg-[#DC2626]',
+    pill: 'bg-[#FEE2E2] text-[#991B1B]',
+    containerClass: 'bg-[#FEE2E2]',
+    textClass: 'text-[#991B1B]',
+    borderClass: 'border-[#DC2626]',
+    ringBorderClass: 'border-2 border-[#DC2626] bg-[#FEE2E2]/40',
+  },
+  '#0891B2': {
+    colorName: 'Cyan',
+    dot: 'bg-[#0891B2]',
+    dotClass: 'bg-[#0891B2]',
+    pill: 'bg-[#CFFAFE] text-[#155E75]',
+    containerClass: 'bg-[#CFFAFE]',
+    textClass: 'text-[#155E75]',
+    borderClass: 'border-[#0891B2]',
+    ringBorderClass: 'border-2 border-[#0891B2] bg-[#CFFAFE]/40',
+  },
+  '#4D7C0F': {
+    colorName: 'Olive',
+    dot: 'bg-[#4D7C0F]',
+    dotClass: 'bg-[#4D7C0F]',
+    pill: 'bg-[#ECFCCB] text-[#3F6212]',
+    containerClass: 'bg-[#ECFCCB]',
+    textClass: 'text-[#3F6212]',
+    borderClass: 'border-[#4D7C0F]',
+    ringBorderClass: 'border-2 border-[#4D7C0F] bg-[#ECFCCB]/40',
+  },
+  '#92400E': {
+    colorName: 'Brown',
+    dot: 'bg-[#92400E]',
+    dotClass: 'bg-[#92400E]',
+    pill: 'bg-[#F5E6DA] text-[#78350F]',
+    containerClass: 'bg-[#F5E6DA]',
+    textClass: 'text-[#78350F]',
+    borderClass: 'border-[#92400E]',
+    ringBorderClass: 'border-2 border-[#92400E] bg-[#F5E6DA]/40',
+  },
+  '#64748B': {
+    colorName: 'Slate',
+    dot: 'bg-[#64748B]',
+    dotClass: 'bg-[#64748B]',
+    pill: 'bg-[#E2E8F0] text-[#334155]',
+    containerClass: 'bg-[#E2E8F0]',
+    textClass: 'text-[#334155]',
+    borderClass: 'border-[#64748B]',
+    ringBorderClass: 'border-2 border-[#64748B] bg-[#E2E8F0]/40',
+  },
+};
+
 export function getLifeAreaStyle(
   key?: string | null,
   colorHex?: string,
@@ -106,6 +186,7 @@ export function getLifeAreaStyle(
   }
   return {
     ...FALLBACK_STYLE,
+    ...CUSTOM_AREA_STYLES[colorHex as LifeAreaColor],
     key: normalized || 'custom',
     label: name || FALLBACK_STYLE.label,
     colorHex: colorHex || FALLBACK_STYLE.colorHex,

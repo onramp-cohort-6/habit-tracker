@@ -12,7 +12,7 @@ import {
   type ProgramInsightGenerateResponse,
   type ProgramInsightListResponse,
 } from '@repo/contracts';
-import { PrismaService } from '../database/prisma.service';
+import { jobTenantContext, PrismaService } from '../database/prisma.service';
 import {
   AI_COACH_PROVIDER,
   type AiCoachProvider,
@@ -37,6 +37,14 @@ export function programInsightIdempotencyKey(
   now: Date,
 ): string {
   return `program-insight-${organizationId}-${Math.floor(now.getTime() / HOUR_MS)}`;
+}
+
+/** One scheduled request per organisation per UTC ISO week. */
+export function programInsightWeeklyKey(
+  organizationId: string,
+  weekStartDate: string,
+): string {
+  return `program-insight-weekly-${organizationId}-${weekStartDate}`;
 }
 
 function nextHour(now: Date): Date {
@@ -77,6 +85,11 @@ export class ProgramInsightsService {
         where: { organizationId, jobType: 'PROGRAM_INSIGHT', userId: null },
         orderBy: { createdAt: 'desc' },
       });
+      // Looked up by key: a scheduled job may be newer than this hour's request
+      const requestedThisHour = await tx.aiJob.findFirst({
+        where: { organizationId, idempotencyKey: hourKey },
+        select: { id: true },
+      });
 
       return {
         insights: insights.map((insight) => ({
@@ -94,8 +107,7 @@ export class ProgramInsightsService {
           createdAt: latestJob.createdAt,
           lastError: latestJob.lastError,
         },
-        nextGenerationAt:
-          latestJob?.idempotencyKey === hourKey ? nextHour(now) : null,
+        nextGenerationAt: requestedThisHour ? nextHour(now) : null,
       };
     });
   }
@@ -105,10 +117,12 @@ export class ProgramInsightsService {
     const now = this.now();
     const idempotencyKey = programInsightIdempotencyKey(organizationId, now);
 
-    const alreadyRequested = await this.prisma.aiJob.findFirst({
-      where: { organizationId, idempotencyKey },
-      select: { status: true, bullmqJobId: true, payload: true },
-    });
+    const alreadyRequested = await this.prisma.withTenantContext(caller, (tx) =>
+      tx.aiJob.findFirst({
+        where: { organizationId, idempotencyKey },
+        select: { status: true, bullmqJobId: true, payload: true },
+      }),
+    );
     if (
       alreadyRequested?.status === 'QUEUED' &&
       !alreadyRequested.bullmqJobId
@@ -157,34 +171,85 @@ export class ProgramInsightsService {
   }
 
   /**
+   * Queues the week's scheduled insight. Returns false when there is nothing
+   * to queue: already queued this week, or too few active members (k < 5).
+   * Safe to run again, and separate from the manual button's hourly limit.
+   */
+  async enqueueWeekly(
+    organizationId: string,
+    weekStartDate: string,
+  ): Promise<boolean> {
+    const idempotencyKey = programInsightWeeklyKey(
+      organizationId,
+      weekStartDate,
+    );
+    const existing = await this.prisma.withTenantContext(
+      jobTenantContext(organizationId),
+      (tx) =>
+        tx.aiJob.findFirst({
+          where: { organizationId, idempotencyKey },
+          select: { status: true, bullmqJobId: true, payload: true },
+        }),
+    );
+    // Saved but never published (Redis was down): publish it with its saved
+    // numbers, since AiJobsService rejects a reused key with different ones.
+    const unpublished = existing?.status === 'QUEUED' && !existing.bullmqJobId;
+    if (existing && !unpublished) return false;
+
+    const payload = existing
+      ? existing.payload
+      : buildProgramInsightContext(
+          await this.dashboard.getScheduledOrganizationDashboard(
+            organizationId,
+          ),
+        );
+    if (!payload) return false;
+
+    await this.jobs.enqueue(
+      'PROGRAM_INSIGHT',
+      organizationId,
+      null,
+      payload,
+      idempotencyKey,
+    );
+    return true;
+  }
+
+  /**
    * Runs on the ai-coaching worker. The payload holds aggregates only.
    * Idempotent: BullMQ may redeliver a job, and `aiJobId` is unique.
    */
   async handleJob(job: AiJob): Promise<void> {
     const context = programInsightPromptContextSchema.parse(job.payload);
-    const stored = await this.prisma.aiProgramInsight.findFirst({
-      where: { aiJobId: job.id, organizationId: job.organizationId },
-      select: { id: true },
-    });
+    const tenant = jobTenantContext(job.organizationId);
+    const stored = await this.prisma.withTenantContext(tenant, (tx) =>
+      tx.aiProgramInsight.findFirst({
+        where: { aiJobId: job.id, organizationId: job.organizationId },
+        select: { id: true },
+      }),
+    );
     if (stored) {
       this.logger.log(`Program insight for job ${job.id} already stored`);
       return;
     }
 
     const output = await this.provider.generateProgramInsight(context);
-    await this.prisma.aiProgramInsight.createMany({
-      data: {
-        organizationId: job.organizationId,
-        aiJobId: job.id,
-        periodStart: toUtcMidnight(context.periodStart),
-        periodEnd: toUtcMidnight(context.periodEnd),
-        activeMemberCount: context.activeMemberCount,
-        summaryMarkdown: output.summaryMarkdown,
-        aggregateSnapshot: context,
-      },
-      // A concurrent redelivery that got here first wins
-      skipDuplicates: true,
-    });
+    // No transaction stays open while the model runs
+    await this.prisma.withTenantContext(tenant, (tx) =>
+      tx.aiProgramInsight.createMany({
+        data: {
+          organizationId: job.organizationId,
+          aiJobId: job.id,
+          periodStart: toUtcMidnight(context.periodStart),
+          periodEnd: toUtcMidnight(context.periodEnd),
+          activeMemberCount: context.activeMemberCount,
+          summaryMarkdown: output.summaryMarkdown,
+          aggregateSnapshot: context,
+        },
+        // A concurrent redelivery that got here first wins
+        skipDuplicates: true,
+      }),
+    );
     this.logger.log(`Stored program insight for job ${job.id}`);
   }
 }

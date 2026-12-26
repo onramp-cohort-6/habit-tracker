@@ -34,10 +34,30 @@ Multi-organization isolation and member privacy form the primary security bounda
 - PostgreSQL RLS policies enforce two guarantees at the database level:
   1. **Organization Isolation**: Cross-organization reads and writes are impossible even if an application query omits an `organizationId` filter.
   2. **Role Isolation**: `ORG_ADMIN`, `COACH`, and `SUPER_ADMIN` roles are blocked by RLS from `SELECT`ing raw rows in `habits` or `habit_check_ins` unless a matching active `sharing_consents` record permits it.
+- `withTenantContext` also switches the transaction to the `cadence_app` database role. The API's own connection is a superuser, which skips RLS, so **a query outside `withTenantContext` is not protected by Layer 2**.
+- **Life areas**: shared areas (no `userId`) are readable by the whole organization, and nobody can change them through the tenant role. A private area can be read and written only by its member.
+- **Organization invites**: only the organization's own `COACH` and `ORG_ADMIN` can read or write them.
+- **Background jobs** have no signed-in user. They use `jobTenantContext(organizationId, userId?)`, which carries no role, so a job never gains coach or admin access. There is one exception: the weekly program insight schedule reads an organization's dashboard through `aggregateTenantContext(organizationId)`, which has the `COACH` role and no user, because the dashboard functions answer only a coach or admin. It is used for that read alone, and the `k >= 5` rule still applies.
+
+#### What runs outside the tenant role, and why
+
+Every other tenant query runs inside `withTenantContext`. Add to this list only with a reason.
+
+| Code                                                    | Why it is outside                                                                                                                                                                                                     |
+| :------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth/*` (sign-in, sessions, signup, invite acceptance) | Runs before there is a tenant. An invite is found by the unique hash of its token and claimed once. Signup also creates the organization's shared life areas.                                                         |
+| `HabitAdjustmentsService.runDailySweep`                 | One read across all active organizations to find struggling habits. Each job it creates is saved within its own organization.                                                                                         |
+| `WeeklyInsightsScheduler`                               | Lists active organizations and their members (`Organization` and `User` only). Each job is saved within its own organization.                                                                                         |
+| `ProgramInsightsScheduler`                              | Lists active organizations (`Organization` only). Each one is read and saved within its own organization.                                                                                                             |
+| Owner lookups in the AI job handlers                    | Read the job's `User` row, filtered by `organizationId`, to build the tenant context.                                                                                                                                 |
+| `organizations.service.ts`                              | `SUPER_ADMIN` approves organizations across the platform.                                                                                                                                                             |
+| `User` and `Organization` tables                        | No RLS policy. Sign-in needs `User` before a tenant is known, and `Organization` has no `organizationId`. Services filter them by `organizationId` and never return the name or email of a member who has not shared. |
 
 ### Layer 3: Aggregation & k-Anonymity Guardrails (`k >= 5`)
 
 - Coach/admin dashboard queries execute through dedicated aggregation queries or `SECURITY DEFINER` SQL views/functions that return only counts, averages, and bucketed distributions.
+- RLS hides members' habits from coaches, so the organization dashboard reads through three `SECURITY DEFINER` functions: `organization_dashboard_members()`, `organization_dashboard_habits()` and `organization_dashboard_check_ins(from, to)`. They take the organization from the transaction's tenant settings, return nothing unless the caller is a `COACH` or `ORG_ADMIN`, and never return a habit title, note, email, or the name of a member who has not shared a summary.
+- They return one row per habit and check-in, not finished averages. The API computes the averages with the same scoring code as the member dashboard, so the two always agree, and applies the `k >= 5` rule before anything reaches the coach.
 - **k-Anonymity Threshold (`k >= 5`)**: If an organization has fewer than 5 active participants in a reporting window, granular score distributions and area breakdowns are suppressed with an `"Insufficient participants for anonymised breakdown"` response so coaches cannot infer an individual member's behaviour.
 - **Zero-PII Coach AI Prompts**: Program Insights sends _only_ aggregate percentages, participation rates, and period-over-period deltas to `AiCoachProvider`—never member names, emails, job titles, notes, or individual habit rows.
 

@@ -30,42 +30,48 @@ export class DashboardService {
     const organizationId = requireOrganizationId(user);
     const today = asOfDate ?? localDateFor(this.now(), user.timezone || 'UTC');
 
-    const [lifeAreaRows, habitRows, checkInRows] = await Promise.all([
-      this.prisma.lifeArea.findMany({
-        where: {
-          organizationId,
-          isArchived: false,
-          OR: [{ userId: null }, { userId: user.id }],
-        },
-        select: HABIT_LIFE_AREA_SELECT,
-        orderBy: { sortOrder: 'asc' },
-      }),
-      this.prisma.habit.findMany({
-        where: {
-          organizationId,
-          userId: user.id,
-        },
-        select: {
-          id: true,
-          lifeAreaId: true,
-          isArchived: true,
-          frequencyType: true,
-          frequencyConfig: true,
-        },
-      }),
-      this.prisma.habitCheckIn.findMany({
-        where: {
-          organizationId,
-          userId: user.id,
-          checkInDate: { lte: toUtcMidnight(today) },
-        },
-        select: {
-          habitId: true,
-          checkInDate: true,
-          status: true,
-        },
-      }),
-    ]);
+    const { lifeAreaRows, habitRows, checkInRows } =
+      await this.prisma.withTenantContext(user, async (tx) => {
+        const lifeAreaRows = await tx.lifeArea.findMany({
+          where: {
+            organizationId,
+            OR: [
+              { userId: null, isArchived: false },
+              { userId: user.id, isArchived: false },
+              // An archived area still counts while it has active habits
+              { userId: user.id, habits: { some: { isArchived: false } } },
+            ],
+          },
+          select: HABIT_LIFE_AREA_SELECT,
+          orderBy: { sortOrder: 'asc' },
+        });
+        const habitRows = await tx.habit.findMany({
+          where: {
+            organizationId,
+            userId: user.id,
+          },
+          select: {
+            id: true,
+            lifeAreaId: true,
+            isArchived: true,
+            frequencyType: true,
+            frequencyConfig: true,
+          },
+        });
+        const checkInRows = await tx.habitCheckIn.findMany({
+          where: {
+            organizationId,
+            userId: user.id,
+            checkInDate: { lte: toUtcMidnight(today) },
+          },
+          select: {
+            habitId: true,
+            checkInDate: true,
+            status: true,
+          },
+        });
+        return { lifeAreaRows, habitRows, checkInRows };
+      });
 
     const analyticsHabits = habitRows.map(toAnalyticsHabit);
     const analyticsCheckIns: AnalyticsCheckIn[] = checkInRows.map((c) => ({
