@@ -24,11 +24,32 @@ This document tracks the remaining gaps and docs-vs-code discrepancies as of com
   - Explicitly not offered yet in [sharing-scope.schema.ts](../packages/contracts/src/sharing-consent/sharing-scope.schema.ts). Only `NONE` and `SUMMARY_ONLY` are surfaced in the UI and [organization-dashboard.service.ts](../apps/api/src/dashboard/organization-dashboard.service.ts).
 - **Split Habits & Goals from Profile Tabs**
   - [profile-editor.tsx](../apps/web/components/profile/profile-editor.tsx) currently combines personal profile details (`About you`, phone number, bio, and coach visibility) with goals (`GoalFields`) and wellbeing inputs in a single `/profile` view.
-  - Split habits and goals out from the profile tabs so personal account/profile details are separated from habit and goal management.
+  - Split habits and goals out from the profile tabs so personal account/profile details are separated from habit and goal management (also foundational for multi-coach goals in Section 2).
 
 ---
 
-## 2. Incomplete Layer 2 RLS Coverage
+## 2. Multi-Tenancy, Multi-Coach & Cross-Org Member Architecture
+
+The current implementation supports single-organization tenancy per user and org-wide coach visibility, but does not yet support multi-organization members, per-coach member rosters, or habits and goals attributed across multiple coaches:
+
+- **Members Belonging to Multiple Organizations (True Multi-Tenant Membership)**
+  - In [schema.prisma](../packages/database/prisma/schema.prisma), `User` has a single scalar `organizationId` and `role`, `UserProfile` enforces a single 1-to-1 row per user (`userId @unique`), and `Session` does not track an active organization context.
+  - [organization-invites.service.ts](../apps/api/src/organizations/organization-invites.service.ts) rejects inviting an email that already has an account (`ConflictException`), blocking existing users from joining additional organizations.
+  - **Needed**: Introduce an `OrganizationMembership` join table (`userId`, `organizationId`, `role`, status) so one user can belong to multiple organizations (plus their `PERSONAL` workspace) with org-specific roles, allow existing users to accept new organization invites, add active-tenant context to sessions/guards, and add an organization/workspace switcher to [app-sidebar.tsx](../apps/web/components/app-sidebar.tsx).
+- **Multiple Coaches per Organization with Dedicated Member Rosters**
+  - Organizations can already invite multiple `COACH` users (`InviteTargetRole.COACH`), but there is no coach–member assignment model (`CoachMemberAssignment` / `coachId`) in [schema.prisma](../packages/database/prisma/schema.prisma).
+  - [organization-dashboard.service.ts](../apps/api/src/dashboard/organization-dashboard.service.ts) aggregates across all `MEMBER` users in the organization (`where: { organizationId, role: 'MEMBER' }`), so every coach sees the same org-wide metrics instead of their own assigned members; `OrganizationInvite` also does not record the inviting/assigned coach.
+  - **Needed**: Add a many-to-many `CoachMemberAssignment` table (`organizationId`, `coachId`, `memberId`) so each organization can have multiple coaches, each coach manages their own roster of members, and a member can be linked to multiple coaches; attribute invites to coaches; scope coach dashboards, `SharingConsent` (per org/coach), AI Program Insights, and Layer 2 RLS policies in [20261220125512_rls_policies/migration.sql](../packages/database/prisma/migrations/20261220125512_rls_policies/migration.sql) so a `COACH` only accesses their assigned members while `ORG_ADMIN` retains org-wide aggregate visibility.
+- **Habits & Goals from Multiple Coaches (Across One or More Organizations)**
+  - Goals are currently stored as a flat `String[]` on a single org-bound `UserProfile`, and `Habit` has no `coachId` / `assignedByCoachId` / `goalId` attribution. `AiWeeklyInsight` (`@@unique([userId, weekStartDate])`) and tenant composite FKs (`@@unique([id, organizationId])` on `User`) also assume a single organization per user.
+  - **Needed**: Promote goals to a first-class `Goal` model with `userId`, optional `organizationId`, and optional `coachId`, and link habits to goals (`Habit.goalId`, plus `coachId` and `organizationId`) so a coach not only defines goals for a member but also defines the specific habits required to achieve each goal. Update composite FKs and unique constraints (e.g., `AiWeeklyInsight` scoped per `(userId, organizationId, weekStartDate)`) to support multi-org users, and let members view, filter, and track personal plus multi-coach goals and their linked habits across organizations while keeping each coach's visibility isolated to their own organization and roster.
+- **Coach Goal/Habit Authoring & Tracking for Assigned Members**
+  - Currently, the Coach Console (`apps/web/app/(authenticated)/coach/`) and [organization-dashboard.service.ts](../apps/api/src/dashboard/organization-dashboard.service.ts) only surface anonymised org-wide aggregates and invite links; there are no coach endpoints or UI views to create goals, attach required habits to a goal, or track individual assigned members' progress.
+  - **Needed**: Add coach-scoped API endpoints and Coach Console views (member roster and per-member detail) so each coach can define goals for their assigned members, add the specific habits needed to achieve each goal, and track member check-in and goal progress—respecting per-coach `SharingConsent` for personal habits while keeping other coaches' and organizations' data strictly isolated via Layer 1 + Layer 2 RLS.
+
+---
+
+## 3. Incomplete Layer 2 RLS Coverage
 
 Application-layer `organizationId` filtering (Layer 1) is in place, but PostgreSQL Row-Level Security (Layer 2) described in [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md#layer-2-postgresql-row-level-security-rls-via-prisma-transactions) is not applied everywhere:
 
@@ -43,7 +64,7 @@ Application-layer `organizationId` filtering (Layer 1) is in place, but PostgreS
 
 ---
 
-## 3. Missing Browser E2E Tests
+## 4. Missing Browser E2E Tests
 
 [member-journey.spec.ts](../apps/web/e2e/member-journey.spec.ts) covers the new-member journey (personal signup → Mailpit magic link → onboarding → accept suggestion → check-in → dashboard). Two Playwright E2E specs listed in [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md#testing-strategy-tdd--80-coverage-target) are not yet present in `apps/web/e2e/`:
 
@@ -52,7 +73,7 @@ Application-layer `organizationId` filtering (Layer 1) is in place, but PostgreS
 
 ---
 
-## 4. Minor Cleanup & Docs-vs-Code Drift
+## 5. Minor Cleanup & Docs-vs-Code Drift
 
 - **Duplicate frequency schemas**: [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md#shared-contracts-and-handoffs) notes keeping one shared frequency contract, but both [frequency.schema.ts](../packages/contracts/src/habits/frequency.schema.ts) (`frequencyConfig: null | optional`) and [habit-frequency.schema.ts](../packages/contracts/src/habits/habit-frequency.schema.ts) (`frequencyConfig: {}`) exist side-by-side.
 - **Unchecked open items in [Docs/README.md](./README.md#design-decisions--open-items)**: Both _Habit Adjustment Rule_ and _Sharing with Coach_ remain unchecked even though both are implemented ([adjustment-evaluator.ts](../apps/api/src/habit-adjustments/adjustment-evaluator.ts) uses 3 missed scheduled days in 7d or `< 40%` over 14d; sharing is all-or-nothing `NONE` vs. `SUMMARY_ONLY`).
