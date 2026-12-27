@@ -19,7 +19,8 @@ describe('RegistrationService', () => {
   const tx = {
     user: { create: jest.fn(), update: jest.fn() },
     organization: { create: jest.fn() },
-    organizationMembership: { create: jest.fn() },
+    organizationMembership: { create: jest.fn(), findFirst: jest.fn() },
+    coachMemberAssignment: { upsert: jest.fn() },
     lifeArea: { createMany: jest.fn() },
     organizationInvite: { findUnique: jest.fn(), updateMany: jest.fn() },
   };
@@ -162,6 +163,30 @@ describe('RegistrationService', () => {
       });
       expect(tx.organization.create).not.toHaveBeenCalled();
       expect(authService.requestMagicLink).toHaveBeenCalledWith(personal.email);
+    });
+
+    it('auto-assigns member to invite coachId when joining with a MEMBER invite', async () => {
+      tx.organizationInvite.findUnique.mockResolvedValue({
+        ...activeInvite,
+        targetRole: 'MEMBER',
+        coachId: 'coach-9',
+      });
+      tx.organizationInvite.updateMany.mockResolvedValue({ count: 1 });
+      tx.organizationMembership.findFirst.mockResolvedValue({
+        userId: 'coach-9',
+      });
+
+      await service.register(withInvite);
+
+      expect(tx.coachMemberAssignment.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            organizationId: 'org-9',
+            coachId: 'coach-9',
+            memberId: 'user-1',
+          }) as unknown,
+        }),
+      );
     });
 
     it.each([

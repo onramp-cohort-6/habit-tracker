@@ -92,6 +92,17 @@ describe('ProfilesService', () => {
     aiJob: {
       findFirst: jest.fn<Promise<AiJob | null>, [Prisma.AiJobFindFirstArgs]>(),
     },
+    goal: {
+      findMany: jest.fn<
+        Promise<Array<{ id: string; title: string }>>,
+        [Prisma.GoalFindManyArgs]
+      >(),
+      updateMany: jest.fn<
+        Promise<{ count: number }>,
+        [Prisma.GoalUpdateManyArgs]
+      >(),
+      create: jest.fn(),
+    },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const prisma = {
@@ -124,6 +135,9 @@ describe('ProfilesService', () => {
     tx.userProfile.findFirst.mockResolvedValue(profile);
     tx.userProfile.upsert.mockResolvedValue(profile);
     tx.aiJob.findFirst.mockResolvedValue(null);
+    tx.goal.findMany.mockResolvedValue([]);
+    tx.goal.updateMany.mockResolvedValue({ count: 0 });
+    tx.goal.create.mockResolvedValue({ id: 'goal-1' });
     jobs.reserve.mockResolvedValue(job);
     jobs.enqueue.mockResolvedValue(job);
     service = new ProfilesService(

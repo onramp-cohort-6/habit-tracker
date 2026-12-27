@@ -150,7 +150,12 @@ describe('Organization dashboard (e2e)', () => {
     const coachA = await user(orgA.id, 'COACH', 'Coach A');
     const coachCookie = await signIn(coachA.id);
 
-    for (let i = 1; i <= 4; i++) await activeMember(orgA.id, `Alpha ${i}`);
+    for (let i = 1; i <= 4; i++) {
+      const m = await activeMember(orgA.id, `Alpha ${i}`);
+      await prisma.coachMemberAssignment.create({
+        data: { organizationId: orgA.id, coachId: coachA.id, memberId: m.id },
+      });
+    }
     // Org B is busy and has an opted-in member: none of it may leak into A
     for (let i = 1; i <= 6; i++) await activeMember(orgB.id, `Bravo ${i}`);
     const bravoSharer = await activeMember(orgB.id, 'Bravo Sharer');
@@ -175,7 +180,14 @@ describe('Organization dashboard (e2e)', () => {
       sharedWithYou: [],
     });
 
-    await activeMember(orgA.id, 'Alpha 5');
+    const alpha5 = await activeMember(orgA.id, 'Alpha 5');
+    await prisma.coachMemberAssignment.create({
+      data: {
+        organizationId: orgA.id,
+        coachId: coachA.id,
+        memberId: alpha5.id,
+      },
+    });
     const k5Response = await dashboard(coachCookie).expect(200);
     const k5 = k5Response.body as OrganizationDashboardResponse;
     expect(k5).toMatchObject({
@@ -202,20 +214,28 @@ describe('Organization dashboard (e2e)', () => {
     expect(adminView.activeMembers).toBe(5);
   });
 
-  it('names only members who opted in', async () => {
+  it('names only members who opted in for their assigned coach, and keeps admins anonymous', async () => {
     const org = await organization('consent');
+    const coach = await user(org.id, 'COACH', 'Consent Coach');
     const sharer = await activeMember(org.id, 'Open Olivia');
-    await activeMember(org.id, 'Private Pat');
+    const hidden = await activeMember(org.id, 'Private Pat');
+    await prisma.coachMemberAssignment.createMany({
+      data: [
+        { organizationId: org.id, coachId: coach.id, memberId: sharer.id },
+        { organizationId: org.id, coachId: coach.id, memberId: hidden.id },
+      ],
+    });
     await prisma.sharingConsent.create({
       data: {
         organizationId: org.id,
         userId: sharer.id,
+        coachId: coach.id,
         scope: 'SUMMARY_ONLY',
         grantedAt: new Date(),
       },
     });
 
-    const response = await dashboard(org.admin).expect(200);
+    const response = await dashboard(await signIn(coach.id)).expect(200);
     const body = response.body as OrganizationDashboardResponse;
 
     expect(body.suppressed).toBe(true);
@@ -223,5 +243,9 @@ describe('Organization dashboard (e2e)', () => {
       expect.objectContaining({ userId: sharer.id, name: 'Open Olivia' }),
     ]);
     expect(JSON.stringify(response.body)).not.toContain('Private Pat');
+
+    const adminBody = (await dashboard(org.admin).expect(200))
+      .body as OrganizationDashboardResponse;
+    expect(adminBody.sharedWithYou).toEqual([]);
   });
 });

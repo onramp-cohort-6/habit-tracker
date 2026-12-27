@@ -17,6 +17,8 @@ export const habitResponseSchema = z
     organizationId: z.uuid(),
     userId: z.uuid(),
     lifeAreaId: z.uuid(),
+    goalId: z.uuid().nullable(),
+    coachId: z.uuid().nullable(),
     title: z.string(),
     notes: z.string().nullable(),
     isArchived: z.boolean(),

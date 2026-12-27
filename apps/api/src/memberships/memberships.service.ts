@@ -138,6 +138,24 @@ export class MembershipsService {
           data: { revokedAt: now },
         });
 
+        await tx.coachMemberAssignment.updateMany({
+          where: {
+            organizationId,
+            OR: [{ memberId: caller.id }, { coachId: caller.id }],
+            unassignedAt: null,
+          },
+          data: { unassignedAt: now },
+        });
+
+        await tx.goal.updateMany({
+          where: {
+            organizationId,
+            userId: caller.id,
+            isArchived: false,
+          },
+          data: { isArchived: true },
+        });
+
         const activeHabits = await tx.habit.findMany({
           where: {
             organizationId,

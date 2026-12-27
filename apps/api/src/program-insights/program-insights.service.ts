@@ -31,12 +31,14 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Insights returned by GET, newest first. */
 const HISTORY_LIMIT = 5;
 
-/** One request per organisation per clock hour: the hour is in the key. */
+/** One request per organisation (or coach roster) per clock hour: the hour is in the key. */
 export function programInsightIdempotencyKey(
   organizationId: string,
   now: Date,
+  coachId: string | null = null,
 ): string {
-  return `program-insight-${organizationId}-${Math.floor(now.getTime() / HOUR_MS)}`;
+  const scope = coachId ? `${organizationId}-${coachId}` : organizationId;
+  return `program-insight-${scope}-${Math.floor(now.getTime() / HOUR_MS)}`;
 }
 
 /** One scheduled request per organisation per UTC ISO week. */
@@ -72,17 +74,18 @@ export class ProgramInsightsService {
 
   async list(caller: User): Promise<ProgramInsightListResponse> {
     const organizationId = requireOrganizationId(caller);
+    const coachId = caller.role === 'COACH' ? caller.id : null;
     const now = this.now();
-    const hourKey = programInsightIdempotencyKey(organizationId, now);
+    const hourKey = programInsightIdempotencyKey(organizationId, now, coachId);
 
     return this.prisma.withTenantContext(caller, async (tx) => {
       const insights = await tx.aiProgramInsight.findMany({
-        where: { organizationId },
+        where: { organizationId, coachId },
         orderBy: { createdAt: 'desc' },
         take: HISTORY_LIMIT,
       });
       const latestJob = await tx.aiJob.findFirst({
-        where: { organizationId, jobType: 'PROGRAM_INSIGHT', userId: null },
+        where: { organizationId, jobType: 'PROGRAM_INSIGHT', userId: coachId },
         orderBy: { createdAt: 'desc' },
       });
       // Looked up by key: a scheduled job may be newer than this hour's request
@@ -114,8 +117,13 @@ export class ProgramInsightsService {
 
   async generate(caller: User): Promise<ProgramInsightGenerateResponse> {
     const organizationId = requireOrganizationId(caller);
+    const coachId = caller.role === 'COACH' ? caller.id : null;
     const now = this.now();
-    const idempotencyKey = programInsightIdempotencyKey(organizationId, now);
+    const idempotencyKey = programInsightIdempotencyKey(
+      organizationId,
+      now,
+      coachId,
+    );
 
     const alreadyRequested = await this.prisma.withTenantContext(caller, (tx) =>
       tx.aiJob.findFirst({
@@ -132,7 +140,7 @@ export class ProgramInsightsService {
       const job = await this.jobs.enqueue(
         'PROGRAM_INSIGHT',
         organizationId,
-        null,
+        coachId,
         alreadyRequested.payload,
         idempotencyKey,
       );
@@ -162,7 +170,7 @@ export class ProgramInsightsService {
     const job = await this.jobs.enqueue(
       'PROGRAM_INSIGHT',
       organizationId,
-      null,
+      coachId,
       context,
       idempotencyKey,
     );
@@ -221,7 +229,7 @@ export class ProgramInsightsService {
    */
   async handleJob(job: AiJob): Promise<void> {
     const context = programInsightPromptContextSchema.parse(job.payload);
-    const tenant = jobTenantContext(job.organizationId);
+    const tenant = jobTenantContext(job.organizationId, job.userId);
     const stored = await this.prisma.withTenantContext(tenant, (tx) =>
       tx.aiProgramInsight.findFirst({
         where: { aiJobId: job.id, organizationId: job.organizationId },
@@ -239,6 +247,7 @@ export class ProgramInsightsService {
       tx.aiProgramInsight.createMany({
         data: {
           organizationId: job.organizationId,
+          coachId: job.userId,
           aiJobId: job.id,
           periodStart: toUtcMidnight(context.periodStart),
           periodEnd: toUtcMidnight(context.periodEnd),

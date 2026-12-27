@@ -280,7 +280,14 @@ describe('Tenant isolation (e2e)', () => {
       ).rejects.toThrow();
     });
 
-    it('coaches see raw rows only with an active FULL_HABITS consent', async () => {
+    it('coaches see raw rows only for assigned members with an active FULL_HABITS consent to them', async () => {
+      await prisma.coachMemberAssignment.create({
+        data: {
+          organizationId: orgA.id,
+          coachId: coachA.id,
+          memberId: alice.member.id,
+        },
+      });
       const coachSees = () =>
         prisma.withTenantContext(coachA, (tx) =>
           tx.habit.findMany({ select: { id: true } }),
@@ -292,6 +299,7 @@ describe('Tenant isolation (e2e)', () => {
         data: {
           organizationId: orgA.id,
           userId: alice.member.id,
+          coachId: coachA.id,
           scope: 'SUMMARY_ONLY',
           grantedAt: new Date(),
         },
@@ -309,6 +317,13 @@ describe('Tenant isolation (e2e)', () => {
         data: { revokedAt: new Date() },
       });
       expect(await coachSees()).toEqual([]);
+      await prisma.coachMemberAssignment.deleteMany({
+        where: {
+          organizationId: orgA.id,
+          coachId: coachA.id,
+          memberId: alice.member.id,
+        },
+      });
     });
 
     describe('life areas', () => {
@@ -484,17 +499,35 @@ describe('Tenant isolation (e2e)', () => {
           >`SELECT * FROM organization_dashboard_check_ins(${today}::date, ${today}::date)`,
         }));
 
-      it('give a coach only their organization, without private fields', async () => {
+      it('give a coach only their assigned members, without private fields', async () => {
+        await prisma.coachMemberAssignment.createMany({
+          data: [
+            {
+              organizationId: orgA.id,
+              coachId: coachA.id,
+              memberId: alice.member.id,
+            },
+            {
+              organizationId: orgA.id,
+              coachId: coachA.id,
+              memberId: amir.member.id,
+            },
+          ],
+        });
         const consent = await prisma.sharingConsent.create({
           data: {
             organizationId: orgA.id,
             userId: alice.member.id,
+            coachId: coachA.id,
             scope: 'SUMMARY_ONLY',
             grantedAt: new Date(),
           },
         });
         const data = await readAs(coachA);
         await prisma.sharingConsent.delete({ where: { id: consent.id } });
+        await prisma.coachMemberAssignment.deleteMany({
+          where: { organizationId: orgA.id, coachId: coachA.id },
+        });
 
         const members = [alice.member.id, amir.member.id].sort();
         for (const rows of [data.members, data.habits, data.checkIns]) {

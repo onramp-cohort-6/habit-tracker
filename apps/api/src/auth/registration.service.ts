@@ -189,6 +189,24 @@ export class RegistrationService {
         status: 'ACTIVE',
       },
     });
+    if (invite.targetRole === 'MEMBER' && invite.coachId) {
+      await tx.coachMemberAssignment.upsert({
+        where: {
+          organizationId_coachId_memberId: {
+            organizationId: invite.organizationId,
+            coachId: invite.coachId,
+            memberId: created.id,
+          },
+        },
+        update: { unassignedAt: null, assignedAt: now },
+        create: {
+          organizationId: invite.organizationId,
+          coachId: invite.coachId,
+          memberId: created.id,
+          assignedAt: now,
+        },
+      });
+    }
 
     this.logger.log(
       `User joined organization ${invite.organizationId} as ${invite.targetRole}`,

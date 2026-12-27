@@ -11,7 +11,8 @@ import type {
 const SHARING_CONSENT_ENDPOINT = '/profile/sharing-consent';
 
 /**
- * The signed-in member's consent to share a weekly summary with their coaches.
+ * The signed-in member's per-coach consent to share personal habit data with
+ * each assigned coach.
  */
 export function useSharingConsent() {
   const { data, error, isLoading, mutate } = useSWR<SharingConsentResponse>(
@@ -19,10 +20,10 @@ export function useSharingConsent() {
   );
 
   const updateScope = useCallback(
-    async (scope: SharingConsentUpdateRequest['scope']) => {
+    async (coachId: string, scope: SharingConsentUpdateRequest['scope']) => {
       const result = await apiPut<SharingConsentResponse>(
         SHARING_CONSENT_ENDPOINT,
-        { scope },
+        { coachId, scope },
       );
       await mutate(result, { revalidate: false });
       return result;

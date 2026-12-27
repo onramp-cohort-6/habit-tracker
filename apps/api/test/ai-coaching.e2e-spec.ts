@@ -237,16 +237,41 @@ describe('AI coaching backbone (e2e)', () => {
     expect(result.jobs).toEqual([
       { id: own.id, jobType: 'RECOMMENDATIONS', status: 'QUEUED' },
     ]);
+    const orgAdmin = await prisma.user.create({
+      data: {
+        email: `e2e-ai-orgadmin-${runId}@example.com`,
+        name: 'AI test org admin',
+        organizationId: a.organizationId,
+        isConfirmed: true,
+        role: 'ORG_ADMIN',
+      },
+    });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: orgAdmin.id,
+        organizationId: a.organizationId!,
+        role: 'ORG_ADMIN',
+        status: 'ACTIVE',
+      },
+    });
+    userIds.push(orgAdmin.id);
     const coachResponse = await request(app.getHttpServer())
       .get('/ai/jobs/status')
       .set('Cookie', await cookie(coach))
       .expect(200);
     expect(
       aiJobStatusListResponseSchema.parse(coachResponse.body).jobs,
+    ).toEqual([]);
+    const orgAdminResponse = await request(app.getHttpServer())
+      .get('/ai/jobs/status')
+      .set('Cookie', await cookie(orgAdmin))
+      .expect(200);
+    expect(
+      aiJobStatusListResponseSchema.parse(orgAdminResponse.body).jobs,
     ).toEqual([
       { id: program.id, jobType: 'PROGRAM_INSIGHT', status: 'QUEUED' },
     ]);
-    expect(JSON.stringify(coachResponse.body)).not.toContain('payload');
+    expect(JSON.stringify(orgAdminResponse.body)).not.toContain('payload');
     const admin = await prisma.user.create({
       data: {
         email: `e2e-ai-admin-${runId}@example.com`,

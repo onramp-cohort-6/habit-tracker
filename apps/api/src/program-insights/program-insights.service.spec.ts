@@ -113,7 +113,7 @@ describe('ProgramInsightsService', () => {
     );
   });
 
-  it('uses one idempotency key per organisation per clock hour', () => {
+  it('uses one idempotency key per organisation (or coach roster) per clock hour', () => {
     const key = programInsightIdempotencyKey(organizationId, NOW);
     expect(key).toBe(
       programInsightIdempotencyKey(
@@ -127,18 +127,21 @@ describe('ProgramInsightsService', () => {
         new Date('2026-12-21T11:00:00.000Z'),
       ),
     );
+    expect(key).not.toBe(
+      programInsightIdempotencyKey(organizationId, NOW, coach.id),
+    );
     expect(key).toMatch(/^[A-Za-z0-9_-]{1,200}$/);
   });
 
-  it('queues an org-level job with the aggregate-only context', async () => {
+  it('queues a coach-scoped job with the aggregate-only context', async () => {
     const result = await service.generate(coach);
 
     expect(jobs.enqueue).toHaveBeenCalledWith(
       'PROGRAM_INSIGHT',
       organizationId,
-      null,
+      coach.id,
       expect.objectContaining({ activeMemberCount: 6 }),
-      programInsightIdempotencyKey(organizationId, NOW),
+      programInsightIdempotencyKey(organizationId, NOW, coach.id),
     );
     expect(result.job.status).toBe('QUEUED');
   });
@@ -178,6 +181,7 @@ describe('ProgramInsightsService', () => {
     await service.handleJob({
       id: 'job-1',
       organizationId,
+      userId: coach.id,
       payload: context,
     } as unknown as AiJob);
 
@@ -186,6 +190,7 @@ describe('ProgramInsightsService', () => {
       skipDuplicates: true,
       data: {
         organizationId,
+        coachId: coach.id,
         aiJobId: 'job-1',
         periodStart: new Date('2026-11-22T00:00:00.000Z'),
         periodEnd: new Date('2026-12-21T00:00:00.000Z'),
@@ -226,9 +231,9 @@ describe('ProgramInsightsService', () => {
     expect(jobs.enqueue).toHaveBeenCalledWith(
       'PROGRAM_INSIGHT',
       organizationId,
-      null,
+      coach.id,
       context,
-      programInsightIdempotencyKey(organizationId, NOW),
+      programInsightIdempotencyKey(organizationId, NOW, coach.id),
     );
     expect(dashboardService.getOrganizationDashboard).not.toHaveBeenCalled();
   });
@@ -261,13 +266,17 @@ describe('ProgramInsightsService', () => {
       status: 'SUCCEEDED',
       createdAt: NOW,
       lastError: null,
-      idempotencyKey: programInsightIdempotencyKey(organizationId, NOW),
+      idempotencyKey: programInsightIdempotencyKey(
+        organizationId,
+        NOW,
+        coach.id,
+      ),
     });
 
     const result = await service.list(coach);
 
     expect(prisma.aiProgramInsight.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { organizationId } }),
+      expect.objectContaining({ where: { organizationId, coachId: coach.id } }),
     );
     expect(result.insights[0]).toMatchObject({
       periodStart: '2026-11-22',
@@ -279,7 +288,7 @@ describe('ProgramInsightsService', () => {
   });
 
   it('keeps the hourly limit when a scheduled job is the newest one', async () => {
-    const hourKey = programInsightIdempotencyKey(organizationId, NOW);
+    const hourKey = programInsightIdempotencyKey(organizationId, NOW, coach.id);
     prisma.aiProgramInsight.findMany.mockResolvedValue([]);
     const scheduledJob = {
       id: 'scheduled-job',

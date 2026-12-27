@@ -80,38 +80,88 @@ describe('Sharing consent (e2e)', () => {
     return http().get('/profile/sharing-consent').expect(401);
   });
 
-  it('grant → revoke → re-grant keeps every row', async () => {
+  async function assignCoach(organizationId: string, memberId: string) {
+    const coach = await prisma.user.create({
+      data: {
+        name: 'Coach Test',
+        email: `e2e-consent-coach-${userIds.length}-${runId}@example.com`,
+        role: 'COACH',
+        isConfirmed: true,
+        organizationId,
+      },
+    });
+    userIds.push(coach.id);
+    await prisma.organizationMembership.create({
+      data: {
+        userId: coach.id,
+        organizationId,
+        role: 'COACH',
+        status: 'ACTIVE',
+      },
+    });
+    await prisma.coachMemberAssignment.create({
+      data: { organizationId, coachId: coach.id, memberId },
+    });
+    return coach;
+  }
+
+  it('grant → full habits → revoke → re-grant keeps every row per coach', async () => {
     const { userId, cookie } = await signedInMember('ORGANIZATION');
+    const membership = await prisma.organizationMembership.findFirstOrThrow({
+      where: { userId },
+    });
+    const coach = await assignCoach(membership.organizationId, userId);
 
     await http()
       .get('/profile/sharing-consent')
       .set('Cookie', cookie)
-      .expect(200, { scope: 'NONE', grantedAt: null, canShare: true });
+      .expect(200, {
+        scope: 'NONE',
+        grantedAt: null,
+        canShare: true,
+        coaches: [
+          {
+            coachId: coach.id,
+            coachName: coach.name,
+            scope: 'NONE',
+            grantedAt: null,
+          },
+        ],
+      });
 
-    for (const scope of ['SUMMARY_ONLY', 'NONE', 'SUMMARY_ONLY']) {
+    for (const scope of [
+      'SUMMARY_ONLY',
+      'FULL_HABITS',
+      'NONE',
+      'SUMMARY_ONLY',
+    ]) {
       const res = await http()
         .put('/profile/sharing-consent')
         .set('Cookie', cookie)
-        .send({ scope })
+        .send({ coachId: coach.id, scope })
         .expect(200);
       expect((res.body as { scope: string }).scope).toBe(scope);
     }
 
     const rows = await prisma.sharingConsent.findMany({
-      where: { userId },
+      where: { userId, coachId: coach.id },
       orderBy: { createdAt: 'asc' },
     });
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0]?.revokedAt).not.toBeNull();
-    expect(rows[1]?.revokedAt).toBeNull();
+    expect(rows[1]?.revokedAt).not.toBeNull();
+    expect(rows[2]?.revokedAt).toBeNull();
   });
 
-  it('rejects FULL_HABITS, which is not offered yet', async () => {
+  it('rejects sharing with a coach not assigned to the member', async () => {
     const { cookie } = await signedInMember('ORGANIZATION');
     await http()
       .put('/profile/sharing-consent')
       .set('Cookie', cookie)
-      .send({ scope: 'FULL_HABITS' })
+      .send({
+        coachId: '00000000-0000-4000-8000-000000000999',
+        scope: 'SUMMARY_ONLY',
+      })
       .expect(400);
   });
 
@@ -121,11 +171,19 @@ describe('Sharing consent (e2e)', () => {
     await http()
       .get('/profile/sharing-consent')
       .set('Cookie', cookie)
-      .expect(200, { scope: 'NONE', grantedAt: null, canShare: false });
+      .expect(200, {
+        scope: 'NONE',
+        grantedAt: null,
+        canShare: false,
+        coaches: [],
+      });
     await http()
       .put('/profile/sharing-consent')
       .set('Cookie', cookie)
-      .send({ scope: 'SUMMARY_ONLY' })
+      .send({
+        coachId: '00000000-0000-4000-8000-000000000999',
+        scope: 'SUMMARY_ONLY',
+      })
       .expect(400);
   });
 });

@@ -105,11 +105,18 @@ describe('AI Program Insights (e2e)', () => {
     const health = await prisma.lifeArea.findFirstOrThrow({
       where: { organizationId: org.id, userId: null, key: 'health' },
     });
-    for (let i = 0; i < active; i++) await activeMember(org.id, health.id);
     const coach = await user(org.id, 'COACH');
+    for (let i = 0; i < active; i++) {
+      const m = await activeMember(org.id, health.id);
+      await prisma.coachMemberAssignment.create({
+        data: { organizationId: org.id, coachId: coach.id, memberId: m.id },
+      });
+    }
     return {
       id: org.id,
       healthId: health.id,
+      admin: await signIn(admin.id),
+      coachId: coach.id,
       coach: await signIn(coach.id),
     };
   }
@@ -135,6 +142,7 @@ describe('AI Program Insights (e2e)', () => {
         note: `Private note ${runId}`,
       },
     });
+    return member;
   }
 
   /**
@@ -314,14 +322,23 @@ describe('AI Program Insights (e2e)', () => {
     for (const skipped of [small, pending, suspended])
       expect(await programJobs(skipped.id)).toHaveLength(0);
 
-    // The scheduled insight is visible and leaves the manual request free
-    const listed = await http()
+    // The scheduled org-wide insight is visible to ORG_ADMIN (not COACH)
+    // and leaves the manual request free
+    const adminListed = await http()
+      .get('/ai/program-insights')
+      .set('Cookie', eligible.admin)
+      .expect(200);
+    const adminList = programInsightListResponseSchema.parse(adminListed.body);
+    expect(adminList.insights.map((item) => item.id)).toEqual([insight.id]);
+    expect(adminList.nextGenerationAt).toBeNull();
+
+    const coachListed = await http()
       .get('/ai/program-insights')
       .set('Cookie', eligible.coach)
       .expect(200);
-    const list = programInsightListResponseSchema.parse(listed.body);
-    expect(list.insights.map((item) => item.id)).toEqual([insight.id]);
-    expect(list.nextGenerationAt).toBeNull();
+    const coachList = programInsightListResponseSchema.parse(coachListed.body);
+    expect(coachList.insights).toEqual([]);
+    expect(coachList.nextGenerationAt).toBeNull();
     await http()
       .post('/ai/program-insights/generate')
       .set('Cookie', eligible.coach)

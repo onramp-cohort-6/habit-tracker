@@ -173,6 +173,8 @@ export function toHabitResponse(
     organizationId: row.organizationId,
     userId: row.userId,
     lifeAreaId: row.lifeAreaId,
+    goalId: row.goalId,
+    coachId: row.coachId,
     title: row.title,
     notes: row.notes,
     isArchived: row.isArchived,

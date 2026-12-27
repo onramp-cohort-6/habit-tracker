@@ -211,6 +211,7 @@ async function seedPerson(
   prisma: PrismaClient,
   faker: Faker,
   person: PersonSeed,
+  coachId: string | null = null,
 ): Promise<number> {
   const user = await prisma.user.findUniqueOrThrow({
     where: { email: person.email },
@@ -237,6 +238,19 @@ async function seedPerson(
       triggerHash: triggerHash(person.profile),
     },
   });
+
+  // Ensure first-class Goal rows exist for each seeded profile goal (idempotent)
+  for (const title of person.profile.goals) {
+    const existingGoal = await prisma.goal.findFirst({
+      where: { ...scope, coachId: null, title },
+      select: { id: true },
+    });
+    if (!existingGoal) {
+      await prisma.goal.create({
+        data: { ...scope, coachId: null, title },
+      });
+    }
+  }
 
   let checkInCount = 0;
   for (const seed of person.habits) {
@@ -285,11 +299,18 @@ async function seedPerson(
   }
 
   // Only for members who never touched sharing, so a revoked consent stays so
-  if (person.sharesSummary) {
-    const consent = await prisma.sharingConsent.findFirst({ where: scope });
+  if (person.sharesSummary && coachId) {
+    const consent = await prisma.sharingConsent.findFirst({
+      where: { ...scope, coachId },
+    });
     if (!consent) {
       await prisma.sharingConsent.create({
-        data: { ...scope, scope: 'SUMMARY_ONLY', grantedAt: new Date() },
+        data: {
+          ...scope,
+          coachId,
+          scope: 'SUMMARY_ONLY',
+          grantedAt: new Date(),
+        },
       });
     }
   }
@@ -340,10 +361,45 @@ export async function seedTechCorpProgram(prisma: PrismaClient) {
     data: { onboardingCompleted: true },
   });
 
-  let checkInCount = 0;
-  for (const person of [MAYA, ...members, PAT]) {
-    checkInCount += await seedPerson(prisma, faker, person);
+  const coach = await prisma.user.findUnique({
+    where: { email: `coach@${TECHCORP_DOMAIN}` },
+    select: { id: true },
+  });
+
+  // Assign the TechCorp coach to all seeded TechCorp members (idempotent)
+  if (coach) {
+    const techCorpMembers = await prisma.organizationMembership.findMany({
+      where: {
+        organizationId: organization.id,
+        role: 'MEMBER',
+        status: 'ACTIVE',
+      },
+      select: { userId: true },
+    });
+    for (const m of techCorpMembers) {
+      await prisma.coachMemberAssignment.upsert({
+        where: {
+          organizationId_coachId_memberId: {
+            organizationId: organization.id,
+            coachId: coach.id,
+            memberId: m.userId,
+          },
+        },
+        update: {},
+        create: {
+          organizationId: organization.id,
+          coachId: coach.id,
+          memberId: m.userId,
+        },
+      });
+    }
   }
+
+  let checkInCount = 0;
+  for (const person of [MAYA, ...members]) {
+    checkInCount += await seedPerson(prisma, faker, person, coach?.id ?? null);
+  }
+  checkInCount += await seedPerson(prisma, faker, PAT, null);
 
   console.log(
     `  ${organization.name}: ${members.length + 1} members, ${checkInCount} new check-ins (including the personal user)`,

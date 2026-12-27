@@ -63,7 +63,15 @@ export class ProfilesService {
       const profile = await tx.userProfile.findFirst({
         where: { organizationId, userId: caller.id },
       });
-      return toProfileResponse(profile, user);
+      const activeGoals = await tx.goal.findMany({
+        where: { organizationId, userId: caller.id, isArchived: false },
+        select: { title: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      const response = toProfileResponse(profile, user);
+      return activeGoals.length > 0
+        ? { ...response, goals: activeGoals.map((g) => g.title) }
+        : response;
     });
   }
 
@@ -131,6 +139,45 @@ export class ProfilesService {
         create: { ...scope, ...data },
         update: data,
       });
+      // Reconcile personal Goal rows when profile goals are explicitly updated
+      if (body.goals !== undefined) {
+        const existingGoals = await tx.goal.findMany({
+          where: {
+            organizationId,
+            userId: caller.id,
+            coachId: null,
+            isArchived: false,
+          },
+          select: { id: true, title: true },
+        });
+        const norm = (s: string) =>
+          s.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
+        const desired = new Set(body.goals.map(norm));
+        const current = new Set(existingGoals.map((g) => norm(g.title)));
+        const toArchive = existingGoals
+          .filter((g) => !desired.has(norm(g.title)))
+          .map((g) => g.id);
+        if (toArchive.length > 0) {
+          await tx.goal.updateMany({
+            where: { id: { in: toArchive }, organizationId, userId: caller.id },
+            data: { isArchived: true },
+          });
+        }
+        for (const title of body.goals) {
+          const normalized = norm(title);
+          if (!current.has(normalized)) {
+            await tx.goal.create({
+              data: {
+                organizationId,
+                userId: caller.id,
+                coachId: null,
+                title,
+              },
+            });
+            current.add(normalized);
+          }
+        }
+      }
       const user = await tx.user.findUniqueOrThrow({
         where: { id: caller.id },
       });

@@ -136,14 +136,22 @@ model User {
   createdOrganization   Organization?            @relation("OrganizationCreator")
   approvedOrganizations Organization[]           @relation("OrganizationApprover")
 
-  lifeAreas        LifeArea[]
-  habits           Habit[]
-  checkIns         HabitCheckIn[]
-  sharingConsents  SharingConsent[]
-  recommendations  AiRecommendation[]
-  habitAdjustments AiHabitAdjustment[]
-  weeklyInsights   AiWeeklyInsight[]
-  aiJobs           AiJob[]
+  lifeAreas            LifeArea[]
+  goals                Goal[]                  @relation("MemberGoals")
+  assignedGoals        Goal[]                  @relation("CoachAssignedGoals")
+  habits               Habit[]
+  assignedHabits       Habit[]                 @relation("CoachAssignedHabits")
+  checkIns             HabitCheckIn[]
+  sharingConsents      SharingConsent[]
+  coachSharingConsents SharingConsent[]        @relation("CoachSharingConsents")
+  coachAssignments     CoachMemberAssignment[] @relation("CoachAssignments")
+  memberAssignments    CoachMemberAssignment[] @relation("MemberAssignments")
+  coachInvites         OrganizationInvite[]    @relation("CoachInvites")
+  recommendations      AiRecommendation[]
+  habitAdjustments     AiHabitAdjustment[]
+  weeklyInsights       AiWeeklyInsight[]
+  coachProgramInsights AiProgramInsight[]      @relation("CoachProgramInsights")
+  aiJobs               AiJob[]
 
   @@index([organizationId])
   @@schema("public")
@@ -164,13 +172,16 @@ model OrganizationMembership {
   // NoAction: an organization cannot be deleted while it still has members
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: NoAction)
 
-  profiles        UserProfile[]
-  lifeAreas       LifeArea[]
-  habits          Habit[]
-  sharingConsents SharingConsent[]
-  recommendations AiRecommendation[]
-  weeklyInsights  AiWeeklyInsight[]
-  aiJobs          AiJob[]
+  profiles          UserProfile[]
+  lifeAreas         LifeArea[]
+  goals             Goal[]
+  habits            Habit[]
+  sharingConsents   SharingConsent[]
+  coachAssignments  CoachMemberAssignment[] @relation("CoachMembershipAssignments")
+  memberAssignments CoachMemberAssignment[] @relation("MemberMembershipAssignments")
+  recommendations   AiRecommendation[]
+  weeklyInsights    AiWeeklyInsight[]
+  aiJobs            AiJob[]
 
   // Target of the tenant-safe composite foreign keys below: a row that names
   // both a user and an organization must match a membership for that pair
@@ -275,7 +286,9 @@ model Organization {
   activeSessions   Session[]
   profiles         UserProfile[]
   invites          OrganizationInvite[]
+  coachAssignments CoachMemberAssignment[]
   lifeAreas        LifeArea[]
+  goals            Goal[]
   habits           Habit[]
   checkIns         HabitCheckIn[]
   sharingConsents  SharingConsent[]
@@ -296,14 +309,66 @@ model OrganizationInvite {
   tokenHash      String           @unique // SHA256 of the token in the emailed link; the raw token is never stored
   targetRole     InviteTargetRole @default(MEMBER)
   email          String? // optional: restrict the invite to one address
+  coachId        String? // optional: coach assigned when the invited member accepts
   expiresAt      DateTime
   acceptedAt     DateTime?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  coach        User?        @relation("CoachInvites", fields: [coachId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
+  @@index([coachId])
+  @@schema("public")
+}
+
+model CoachMemberAssignment {
+  id             String    @id @default(uuid())
+  organizationId String
+  coachId        String
+  memberId       String
+  assignedAt     DateTime  @default(now())
+  unassignedAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization     Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  coach            User                   @relation("CoachAssignments", fields: [coachId], references: [id], onDelete: Cascade)
+  member           User                   @relation("MemberAssignments", fields: [memberId], references: [id], onDelete: Cascade)
+  coachMembership  OrganizationMembership @relation("CoachMembershipAssignments", fields: [coachId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+  memberMembership OrganizationMembership @relation("MemberMembershipAssignments", fields: [memberId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+
+  @@unique([organizationId, coachId, memberId])
+  @@index([organizationId, coachId, unassignedAt])
+  @@index([organizationId, memberId, unassignedAt])
+  @@index([coachId])
+  @@index([memberId])
+  @@schema("public")
+}
+
+model Goal {
+  id             String   @id @default(uuid())
+  organizationId String
+  userId         String
+  coachId        String? // null: personal goal; set: assigned by that coach
+  title          String
+  description    String?  @db.Text
+  isArchived     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User                   @relation("MemberGoals", fields: [userId], references: [id], onDelete: Cascade)
+  membership   OrganizationMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+  coach        User?                  @relation("CoachAssignedGoals", fields: [coachId], references: [id], onDelete: SetNull)
+  habits       Habit[]
+
+  @@unique([id, organizationId, userId])
+  @@index([organizationId, userId, isArchived])
+  @@index([organizationId, coachId])
+  @@index([userId])
+  @@index([coachId])
   @@schema("public")
 }
 
@@ -343,6 +408,8 @@ model Habit {
   organizationId  String
   userId          String
   lifeAreaId      String
+  goalId          String? // optional link to a Goal
+  coachId         String? // null: personal habit; set: assigned by that coach
   title           String
   notes           String?       @db.Text
   frequencyType   FrequencyType @default(DAILY)
@@ -356,11 +423,13 @@ model Habit {
   user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   membership   OrganizationMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
   // Restrict: deleting a life area must never delete habits; archive it instead
-  lifeArea     LifeArea     @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  lifeArea     LifeArea               @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  goal         Goal?                  @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  coach        User?                  @relation("CoachAssignedHabits", fields: [coachId], references: [id], onDelete: SetNull)
   // Single-column on purpose: SetNull on a composite key would also null
   // organizationId. The habits service checks the parent is the same user's habit.
-  parentHabit  Habit?       @relation("HabitLineage", fields: [parentHabitId], references: [id], onDelete: SetNull)
-  childHabits  Habit[]      @relation("HabitLineage")
+  parentHabit  Habit?                 @relation("HabitLineage", fields: [parentHabitId], references: [id], onDelete: SetNull)
+  childHabits  Habit[]                @relation("HabitLineage")
 
   checkIns                HabitCheckIn[]
   adjustments             AiHabitAdjustment[]
@@ -370,8 +439,11 @@ model Habit {
   @@unique([id, organizationId, userId])
   // Leading organizationId also covers the organizationId index
   @@index([organizationId, userId, isArchived])
+  @@index([organizationId, coachId])
   @@index([userId])
   @@index([lifeAreaId])
+  @@index([goalId])
+  @@index([coachId])
   @@index([parentHabitId])
   @@schema("public")
 }
@@ -406,6 +478,7 @@ model SharingConsent {
   id             String       @id @default(uuid())
   organizationId String
   userId         String // one row per grant; revoking sets revokedAt, so history is kept
+  coachId        String? // null: legacy org-wide row; set: per-coach sharing grant
   scope          SharingScope @default(NONE)
   grantedAt      DateTime?
   revokedAt      DateTime?
@@ -415,8 +488,12 @@ model SharingConsent {
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   membership   OrganizationMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+  coach        User?                  @relation("CoachSharingConsents", fields: [coachId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
+  @@index([organizationId, coachId, revokedAt])
+  @@index([organizationId, userId, coachId, revokedAt])
+  @@index([coachId])
   @@index([userId, revokedAt])
   @@schema("public")
 }
@@ -509,6 +586,7 @@ model AiWeeklyInsight {
 model AiProgramInsight {
   id                String   @id @default(uuid())
   organizationId    String
+  coachId           String? // null: org-wide insight for ORG_ADMIN; set: coach-roster insight
   periodStart       DateTime @db.Date
   periodEnd         DateTime @db.Date
   activeMemberCount Int
@@ -519,9 +597,12 @@ model AiProgramInsight {
   createdAt         DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  coach        User?        @relation("CoachProgramInsights", fields: [coachId], references: [id], onDelete: Cascade)
 
   // Leading organizationId also covers the organizationId index
   @@index([organizationId, periodStart(sort: Desc)])
+  @@index([organizationId, coachId, periodStart(sort: Desc)])
+  @@index([coachId])
   @@schema("public")
 }
 

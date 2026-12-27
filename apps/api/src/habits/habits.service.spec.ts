@@ -12,6 +12,9 @@ describe('HabitsService', () => {
       findMany: jest.fn(),
       findFirst: jest.fn(),
     },
+    goal: {
+      findFirst: jest.fn(),
+    },
     habit: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -54,6 +57,8 @@ describe('HabitsService', () => {
     organizationId: caller.organizationId!,
     userId: caller.id,
     lifeAreaId: lifeAreaSummary.id,
+    goalId: null,
+    coachId: null,
     title: 'Morning Walk',
     notes: '20 minutes outdoors',
     frequencyType: 'DAILY' as const,
@@ -170,6 +175,8 @@ describe('HabitsService', () => {
           organizationId: caller.organizationId,
           userId: caller.id,
           lifeAreaId: lifeAreaSummary.id,
+          goalId: null,
+          coachId: null,
           title: 'Morning Walk',
           notes: '20 minutes outdoors',
           frequencyType: 'DAILY',
@@ -279,6 +286,21 @@ describe('HabitsService', () => {
           parentHabitId: '99999999-9999-4999-8999-999999999999',
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects a goalId not owned by the caller in their organization', async () => {
+      prisma.lifeArea.findFirst.mockResolvedValue({ id: lifeAreaSummary.id });
+      prisma.goal.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.create(caller, {
+          lifeAreaId: lifeAreaSummary.id,
+          goalId: '99999999-9999-4999-8999-999999999999',
+          title: 'Habit with foreign goal',
+          frequencyType: 'DAILY',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.habit.create).not.toHaveBeenCalled();
     });
   });
 

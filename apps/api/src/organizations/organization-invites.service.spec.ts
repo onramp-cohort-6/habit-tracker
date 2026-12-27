@@ -24,6 +24,9 @@ describe('OrganizationInvitesService', () => {
       findUnique: jest.fn(),
       upsert: jest.fn(),
     },
+    coachMemberAssignment: {
+      upsert: jest.fn(),
+    },
     organizationInvite: {
       create: jest.fn(),
       findMany: jest.fn(),
@@ -51,6 +54,7 @@ describe('OrganizationInvitesService', () => {
     tokenHash: 'hash',
     targetRole: 'MEMBER',
     email: null,
+    coachId: null,
     expiresAt: new Date(Date.now() + 60_000),
     acceptedAt: null,
     createdAt: new Date(),
@@ -139,10 +143,68 @@ describe('OrganizationInvitesService', () => {
       });
     });
 
-    it('lets a coach invite members', async () => {
-      await expect(
-        service.create(coach, { targetRole: 'MEMBER' }),
-      ).resolves.toBeDefined();
+    it('lets a coach invite members and sets coachId to caller', async () => {
+      const { invite } = await service.create(coach, { targetRole: 'MEMBER' });
+      expect(invite.coachId).toBe(coach.id);
+      expect(prisma.organizationInvite.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          coachId: coach.id,
+        }) as unknown,
+      });
+    });
+
+    it('auto-assigns member to invite coachId on accept', async () => {
+      const member = {
+        ...admin,
+        id: 'member-2',
+        email: 'newmember@example.com',
+        role: 'MEMBER',
+        organizationId: 'personal-org',
+      } as User;
+      prisma.organizationInvite.findUnique.mockResolvedValue({
+        ...storedInvite({
+          organizationId: 'org-2',
+          targetRole: 'MEMBER',
+          coachId: 'coach-9',
+        }),
+        organization: { status: 'ACTIVE' },
+      });
+      prisma.organizationMembership.findUnique.mockResolvedValue(null);
+      prisma.organizationMembership.findFirst.mockResolvedValue({
+        userId: 'coach-9',
+      });
+      prisma.organizationInvite.updateMany.mockResolvedValue({ count: 1 });
+      prisma.organizationMembership.upsert.mockResolvedValue({
+        id: 'm-new',
+        organizationId: 'org-2',
+        role: 'MEMBER',
+        status: 'ACTIVE',
+        joinedAt: new Date(),
+        leftAt: null,
+        organization: {
+          id: 'org-2',
+          name: 'Org 2',
+          type: 'ORGANIZATION',
+          status: 'ACTIVE',
+        },
+      });
+      authService.getCurrentUser.mockResolvedValue({
+        id: member.id,
+        organizationId: 'org-2',
+        role: 'MEMBER',
+      });
+
+      await service.accept(member, 'sess-1', { inviteToken: 'raw-token' });
+
+      expect(prisma.coachMemberAssignment.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            organizationId: 'org-2',
+            coachId: 'coach-9',
+            memberId: member.id,
+          }) as unknown,
+        }),
+      );
     });
 
     it('forbids a coach from inviting another coach', async () => {

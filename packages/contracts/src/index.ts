@@ -3,6 +3,8 @@ export * from './auth';
 export * from './users';
 export * from './organizations';
 export * from './memberships';
+export * from './coach-assignments';
+export * from './goals';
 export * from './sharing-consent';
 export * from './life-areas';
 export * from './habits';

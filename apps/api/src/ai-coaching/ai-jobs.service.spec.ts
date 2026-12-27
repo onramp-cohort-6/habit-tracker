@@ -247,12 +247,15 @@ describe('AI job lifecycle', () => {
       jobs.enqueue('RECOMMENDATIONS', ORG, null, {}, 'demo-key'),
     ).rejects.toThrow(BadRequestException);
     await expect(
-      jobs.enqueue('PROGRAM_INSIGHT', ORG, USER, {}, 'demo-key'),
-    ).rejects.toThrow(BadRequestException);
-    await expect(
       jobs.enqueue('RECOMMENDATIONS', ORG, USER, undefined, 'demo-key'),
     ).rejects.toThrow(BadRequestException);
     expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('allows coach-scoped PROGRAM_INSIGHT jobs with a userId', async () => {
+    await expect(
+      jobs.enqueue('PROGRAM_INSIGHT', ORG, USER, {}, 'coach-insight-key'),
+    ).resolves.toMatchObject({ userId: USER, jobType: 'PROGRAM_INSIGHT' });
   });
 
   it('ends FAILED with lastError only after three failing handler attempts', async () => {
@@ -334,6 +337,14 @@ describe('AI job lifecycle', () => {
       id: USER,
       organizationId: ORG,
       role: 'COACH',
+    } as User);
+    expect(prisma.aiJob.findMany.mock.lastCall![0].where?.OR).toEqual([
+      { userId: USER },
+    ]);
+    await jobs.inFlight({
+      id: USER,
+      organizationId: ORG,
+      role: 'ORG_ADMIN',
     } as User);
     expect(prisma.aiJob.findMany.mock.lastCall![0].where?.OR).toEqual([
       { userId: USER },

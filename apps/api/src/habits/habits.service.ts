@@ -30,6 +30,8 @@ export type CreateHabitInternalInput = Frequency & {
   organizationId: string;
   userId: string;
   lifeAreaId: string;
+  goalId?: string | null;
+  coachId?: string | null;
   title: string;
   notes?: string | null;
   parentHabitId?: string | null;
@@ -132,12 +134,22 @@ export class HabitsService {
     }
 
     await this.assertUsableLifeArea(tx, data, parentLifeAreaId);
+    if (data.goalId) {
+      await this.assertUsableGoal(
+        tx,
+        data.organizationId,
+        data.userId,
+        data.goalId,
+      );
+    }
 
     const created = await tx.habit.create({
       data: {
         organizationId: data.organizationId,
         userId: data.userId,
         lifeAreaId: data.lifeAreaId,
+        goalId: data.goalId ?? null,
+        coachId: data.coachId ?? null,
         title: data.title,
         notes: data.notes ?? null,
         frequencyType: data.frequencyType,
@@ -189,6 +201,23 @@ export class HabitsService {
     }
   }
 
+  private async assertUsableGoal(
+    tx: Prisma.TransactionClient | PrismaService,
+    organizationId: string,
+    userId: string,
+    goalId: string,
+  ): Promise<void> {
+    const goal = await tx.goal.findFirst({
+      where: { id: goalId, organizationId, userId, isArchived: false },
+      select: { id: true },
+    });
+    if (!goal) {
+      throw new BadRequestException(
+        'Goal not found or not accessible in your organization',
+      );
+    }
+  }
+
   async create(user: User, input: HabitCreateRequest): Promise<HabitResponse> {
     const organizationId = requireOrganizationId(user);
     return this.prisma.withTenantContext(user, (tx) =>
@@ -226,11 +255,15 @@ export class HabitsService {
         { organizationId, userId: user.id, lifeAreaId: input.lifeAreaId },
         existing.lifeAreaId,
       );
+      if (input.goalId) {
+        await this.assertUsableGoal(tx, organizationId, user.id, input.goalId);
+      }
 
       return tx.habit.update({
         where: { id: habitId },
         data: {
           lifeAreaId: input.lifeAreaId,
+          ...(input.goalId !== undefined ? { goalId: input.goalId } : {}),
           title: input.title,
           notes: input.notes ?? null,
           frequencyType: input.frequencyType,

@@ -94,12 +94,36 @@ export class OrganizationInvitesService {
           }
         }
 
+        let assignedCoachId: string | null = null;
+        if (input.targetRole === 'MEMBER') {
+          if (caller.role === 'COACH') {
+            assignedCoachId = caller.id;
+          } else if (input.coachId) {
+            const coachMembership = await tx.organizationMembership.findFirst({
+              where: {
+                organizationId,
+                userId: input.coachId,
+                role: 'COACH',
+                status: 'ACTIVE',
+              },
+              select: { userId: true },
+            });
+            if (!coachMembership) {
+              throw new BadRequestException(
+                'Selected coach is not an active coach in this organization',
+              );
+            }
+            assignedCoachId = input.coachId;
+          }
+        }
+
         const invite = await tx.organizationInvite.create({
           data: {
             organizationId,
             tokenHash: hashToken(token),
             targetRole: input.targetRole,
             email: input.email ?? null,
+            coachId: assignedCoachId,
             expiresAt: new Date(
               Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000,
             ),
@@ -181,7 +205,7 @@ export class OrganizationInvitesService {
         throw new BadRequestException(INVALID_INVITE_MESSAGE);
       }
 
-      return tx.organizationMembership.upsert({
+      const acceptedMembership = await tx.organizationMembership.upsert({
         where: {
           userId_organizationId: {
             userId: caller.id,
@@ -203,6 +227,38 @@ export class OrganizationInvitesService {
         },
         select: userMembershipSelect,
       });
+
+      if (invite.targetRole === 'MEMBER' && invite.coachId) {
+        const coachActive = await tx.organizationMembership.findFirst({
+          where: {
+            organizationId: invite.organizationId,
+            userId: invite.coachId,
+            role: 'COACH',
+            status: 'ACTIVE',
+          },
+          select: { userId: true },
+        });
+        if (coachActive) {
+          await tx.coachMemberAssignment.upsert({
+            where: {
+              organizationId_coachId_memberId: {
+                organizationId: invite.organizationId,
+                coachId: invite.coachId,
+                memberId: caller.id,
+              },
+            },
+            update: { unassignedAt: null, assignedAt: now },
+            create: {
+              organizationId: invite.organizationId,
+              coachId: invite.coachId,
+              memberId: caller.id,
+              assignedAt: now,
+            },
+          });
+        }
+      }
+
+      return acceptedMembership;
     });
 
     if (sessionId) {
@@ -259,6 +315,7 @@ function toInviteResponse(
     id: invite.id,
     email: invite.email,
     targetRole: invite.targetRole,
+    coachId: invite.coachId,
     status,
     expiresAt: invite.expiresAt,
     acceptedAt: invite.acceptedAt,

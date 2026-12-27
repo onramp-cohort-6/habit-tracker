@@ -17,6 +17,7 @@ export const organizationInviteResponseSchema = z.object({
   id: z.uuid(),
   email: z.email().nullable(),
   targetRole: inviteTargetRoleSchema,
+  coachId: z.uuid().nullable(),
   status: organizationInviteStatusSchema,
   expiresAt: dateSchema,
   acceptedAt: dateSchema.nullable(),

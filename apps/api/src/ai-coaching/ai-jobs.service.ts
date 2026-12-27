@@ -53,9 +53,9 @@ export class AiJobsService {
         'Use a nonnumeric idempotency key of 1–200 letters, digits, underscores or hyphens',
       );
     }
-    if ((type === 'PROGRAM_INSIGHT') !== (userId === null)) {
+    if (type !== 'PROGRAM_INSIGHT' && userId === null) {
       throw new BadRequestException(
-        'Only program insights use an organization-level job without a user',
+        'Only program insights may use an organization-level job without a user',
       );
     }
     const parsed = z.json().safeParse(payload);
@@ -178,8 +178,7 @@ export class AiJobsService {
     const { organizationId } = caller;
     if (!organizationId)
       throw new ForbiddenException('An organization is required for AI jobs');
-    const canSeeProgramJobs =
-      caller.role === 'COACH' || caller.role === 'ORG_ADMIN';
+    const isOrgAdmin = caller.role === 'ORG_ADMIN';
     const jobs = await this.prisma.withTenantContext(caller, (tx) =>
       tx.aiJob.findMany({
         where: {
@@ -187,7 +186,7 @@ export class AiJobsService {
           status: { in: ['QUEUED', 'PROCESSING'] },
           OR: [
             { userId: caller.id },
-            ...(canSeeProgramJobs
+            ...(isOrgAdmin
               ? [{ userId: null, jobType: 'PROGRAM_INSIGHT' as const }]
               : []),
           ],

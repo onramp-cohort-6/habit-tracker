@@ -30,21 +30,21 @@ export function jobTenantContext(
 
 /**
  * Tenant context for one scheduled read of an organization's aggregates. The
- * `organization_dashboard_*` functions answer only a coach or admin, so it
- * carries the `COACH` role, with no user. Use it only for that read, and only
- * where the result goes through the k >= 5 rule; other jobs use
+ * `organization_dashboard_*` functions return org-wide aggregates (with names
+ * suppressed) only to an `ORG_ADMIN`, with no user. Use it only for that read,
+ * and only where the result goes through the k >= 5 rule; other jobs use
  * {@link jobTenantContext}.
  */
 export interface AggregateTenantContext {
   readonly id: null;
   readonly organizationId: string;
-  readonly role: 'COACH';
+  readonly role: 'ORG_ADMIN';
 }
 
 export function aggregateTenantContext(
   organizationId: string,
 ): AggregateTenantContext {
-  return { id: null, organizationId, role: 'COACH' };
+  return { id: null, organizationId, role: 'ORG_ADMIN' };
 }
 
 @Injectable()

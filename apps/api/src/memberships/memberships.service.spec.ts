@@ -45,6 +45,8 @@ function makeHarness() {
       create: jest.fn(),
     },
     sharingConsent: { updateMany: jest.fn() },
+    coachMemberAssignment: { updateMany: jest.fn() },
+    goal: { updateMany: jest.fn() },
     habit: {
       findMany: jest.fn(),
       updateMany: jest.fn(),
@@ -250,6 +252,8 @@ describe('MembershipsService', () => {
     expect(result.archivedHabitsCount).toBe(1);
     expect(result.copiedHabitsCount).toBe(1);
     expect(tx.sharingConsent.updateMany).toHaveBeenCalled();
+    expect(tx.coachMemberAssignment.updateMany).toHaveBeenCalled();
+    expect(tx.goal.updateMany).toHaveBeenCalled();
     expect(tx.habit.create).toHaveBeenCalledWith({
       data: {
         organizationId: personalOrg.id,
