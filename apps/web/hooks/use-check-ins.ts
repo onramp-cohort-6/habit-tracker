@@ -50,6 +50,7 @@ function revalidateAnalyticsCaches() {
       typeof key === 'string' &&
       (key.startsWith('/dashboard/member') ||
         key.startsWith('/habits') ||
+        key.startsWith('/goals') ||
         key.startsWith('/history') ||
         key.startsWith('/ai/adjustments') ||
         key.startsWith('/ai/jobs/status')),

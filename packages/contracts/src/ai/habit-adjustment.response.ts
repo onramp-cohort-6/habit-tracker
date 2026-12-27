@@ -15,6 +15,10 @@ export const habitAdjustmentResponseSchema = z.object({
   missCountWindow: z.number().int().min(0),
   status: adjustmentStatusSchema,
   cooldownUntil: dateSchema.nullable(),
+  requiresCoachApproval: z.boolean().optional(),
+  coachId: z.uuid().nullable().optional(),
+  memberId: z.uuid().optional(),
+  memberName: z.string().optional(),
   createdAt: dateSchema,
   updatedAt: dateSchema,
 });

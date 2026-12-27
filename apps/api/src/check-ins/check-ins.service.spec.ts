@@ -77,6 +77,11 @@ describe('CheckInsService', () => {
     createdAt: new Date('2026-12-01T08:00:00.000Z'),
     updatedAt: new Date('2026-12-01T08:00:00.000Z'),
     lifeArea: healthArea,
+    goalId: null,
+    goal: null,
+    coachId: null,
+    coach: null,
+    organization: { name: 'TechCorp', type: 'ORGANIZATION' as const },
   };
 
   const weekdaysCareerHabit = {
@@ -93,6 +98,11 @@ describe('CheckInsService', () => {
     createdAt: new Date('2026-12-01T08:00:00.000Z'),
     updatedAt: new Date('2026-12-01T08:00:00.000Z'),
     lifeArea: careerArea,
+    goalId: null,
+    goal: null,
+    coachId: null,
+    coach: null,
+    organization: { name: 'TechCorp', type: 'ORGANIZATION' as const },
   };
 
   beforeEach(async () => {
@@ -104,7 +114,11 @@ describe('CheckInsService', () => {
         CheckInsService,
         {
           provide: PrismaService,
-          useValue: { ...prisma, withTenantContext: runInTenantContext },
+          useValue: {
+            ...prisma,
+            withTenantContext: runInTenantContext,
+            withMemberCrossOrgContext: runInTenantContext,
+          },
         },
         { provide: CHECK_IN_CHANGED_HOOK, useValue: hook },
       ],
@@ -231,10 +245,9 @@ describe('CheckInsService', () => {
       expect(prisma.habit.findFirst).toHaveBeenCalledWith({
         where: {
           id: dailyHealthHabit.id,
-          organizationId: caller.organizationId,
           userId: caller.id,
         },
-        select: { id: true, isArchived: true },
+        select: { id: true, organizationId: true, isArchived: true },
       });
     });
 
@@ -256,6 +269,7 @@ describe('CheckInsService', () => {
       const now = new Date('2026-12-19T10:00:00.000Z');
       prisma.habit.findFirst.mockResolvedValue({
         id: dailyHealthHabit.id,
+        organizationId: caller.organizationId,
         isArchived: false,
       });
       prisma.habitCheckIn.upsert.mockResolvedValue({
@@ -298,7 +312,11 @@ describe('CheckInsService', () => {
         },
       });
       expect(onCheckInChanged).toHaveBeenCalledWith(
-        caller,
+        expect.objectContaining({
+          id: caller.id,
+          organizationId: caller.organizationId,
+          role: 'MEMBER',
+        }),
         dailyHealthHabit.id,
       );
       expect(result).toEqual({
@@ -316,6 +334,7 @@ describe('CheckInsService', () => {
       const now = new Date('2026-12-19T10:00:00.000Z');
       prisma.habit.findFirst.mockResolvedValue({
         id: dailyHealthHabit.id,
+        organizationId: caller.organizationId,
         isArchived: false,
       });
       prisma.habitCheckIn.upsert.mockResolvedValue({
@@ -344,6 +363,7 @@ describe('CheckInsService', () => {
     it('deletes the check-in when status is null and invokes hook', async () => {
       prisma.habit.findFirst.mockResolvedValue({
         id: dailyHealthHabit.id,
+        organizationId: caller.organizationId,
         isArchived: false,
       });
       prisma.habitCheckIn.deleteMany.mockResolvedValue({ count: 1 });
@@ -364,7 +384,11 @@ describe('CheckInsService', () => {
         },
       });
       expect(onCheckInChanged).toHaveBeenCalledWith(
-        caller,
+        expect.objectContaining({
+          id: caller.id,
+          organizationId: caller.organizationId,
+          role: 'MEMBER',
+        }),
         dailyHealthHabit.id,
       );
       expect(result).toEqual({

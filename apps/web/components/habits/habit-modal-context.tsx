@@ -11,6 +11,7 @@ import {
 import type { HabitCreateRequest, HabitResponse } from '@repo/contracts';
 import { apiPatch, apiPost, apiPut } from '@/lib/api';
 import { useLifeAreas } from '@/hooks/use-life-areas';
+import { useGoals, revalidateGoalCaches } from '@/hooks/use-goals';
 import { revalidateHabitCaches } from '@/hooks/use-habits';
 import { HabitModal } from './habit-modal';
 
@@ -24,6 +25,7 @@ const HabitModalContext = createContext<HabitModalContextValue | null>(null);
 
 export function HabitModalProvider({ children }: { children: ReactNode }) {
   const { lifeAreas } = useLifeAreas();
+  const { goals } = useGoals({ scope: 'current' });
   const [open, setOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<HabitResponse | null>(null);
 
@@ -50,6 +52,7 @@ export function HabitModalProvider({ children }: { children: ReactNode }) {
         await apiPost<HabitResponse>('/habits', payload);
       }
       revalidateHabitCaches();
+      revalidateGoalCaches();
     },
     [],
   );
@@ -59,6 +62,7 @@ export function HabitModalProvider({ children }: { children: ReactNode }) {
       isArchived: !habit.isArchived,
     });
     revalidateHabitCaches();
+    revalidateGoalCaches();
   }, []);
 
   const value = useMemo(
@@ -73,6 +77,7 @@ export function HabitModalProvider({ children }: { children: ReactNode }) {
         open={open}
         editingHabit={editingHabit}
         lifeAreas={lifeAreas}
+        goals={goals}
         onClose={closeModal}
         onSave={handleSave}
         onToggleArchive={handleToggleArchive}

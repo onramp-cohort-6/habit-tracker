@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import {
   habitCreateRequestSchema,
   type FrequencyType,
+  type GoalResponse,
   type HabitCreateRequest,
   type HabitResponse,
   type LifeAreaResponse,
@@ -33,6 +34,7 @@ export interface HabitModalProps {
   open: boolean;
   editingHabit: HabitResponse | null;
   lifeAreas: HabitModalLifeArea[];
+  goals?: GoalResponse[];
   onClose: () => void;
   onSave: (payload: HabitCreateRequest, editingId?: string) => Promise<void>;
   onToggleArchive?: (habit: HabitResponse) => Promise<void>;
@@ -51,6 +53,7 @@ function buildDefaultValues(
   if (!editingHabit) {
     return {
       lifeAreaId: defaultAreaId,
+      goalId: null,
       title: '',
       notes: '',
       frequencyType: 'DAILY',
@@ -60,6 +63,7 @@ function buildDefaultValues(
 
   const base = {
     lifeAreaId: defaultAreaId,
+    goalId: editingHabit.goalId ?? null,
     title: editingHabit.title,
     notes: editingHabit.notes ?? '',
   };
@@ -87,6 +91,7 @@ function buildDefaultValues(
 function HabitModalForm({
   editingHabit,
   lifeAreas,
+  goals = [],
   onClose,
   onSave,
   onToggleArchive,
@@ -105,6 +110,7 @@ function HabitModalForm({
   });
 
   const selectedAreaId = useWatch({ control, name: 'lifeAreaId' });
+  const selectedGoalId = useWatch({ control, name: 'goalId' });
   const frequencyType = useWatch({ control, name: 'frequencyType' });
   const frequencyConfig = useWatch({ control, name: 'frequencyConfig' });
 
@@ -166,6 +172,7 @@ function HabitModalForm({
     try {
       const normalized: HabitCreateRequest = {
         ...values,
+        goalId: values.goalId || null,
         notes: values.notes?.trim() ? values.notes.trim() : null,
       };
       await onSave(normalized, editingHabit?.id);
@@ -401,6 +408,30 @@ function HabitModalForm({
               )}
             </div>
 
+            {goals.length > 0 && (
+              <label className="flex flex-col gap-1.5">
+                <span className="font-body text-label-lg text-on-surface">
+                  Linked Goal (optional)
+                </span>
+                <select
+                  value={selectedGoalId ?? ''}
+                  onChange={(e) =>
+                    setValue('goalId', e.target.value || null, {
+                      shouldValidate: true,
+                    })
+                  }
+                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3.5 py-2 text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                >
+                  <option value="">No linked goal</option>
+                  {goals.map((goal) => (
+                    <option key={goal.id} value={goal.id}>
+                      {goal.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             <label className="flex flex-col gap-1.5">
               <span className="font-body text-label-lg text-on-surface">
                 Notes (optional)
@@ -475,6 +506,7 @@ export function HabitModal(props: HabitModalProps) {
       key={formKey}
       editingHabit={props.editingHabit}
       lifeAreas={lifeAreas}
+      goals={props.goals}
       onClose={props.onClose}
       onSave={props.onSave}
       onToggleArchive={props.onToggleArchive}

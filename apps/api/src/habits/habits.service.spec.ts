@@ -115,6 +115,9 @@ describe('HabitsService', () => {
               sortOrder: true,
             },
           },
+          goal: { select: { title: true } },
+          coach: { select: { name: true } },
+          organization: { select: { name: true, type: true } },
         },
         orderBy: { createdAt: 'desc' },
       });
@@ -193,6 +196,9 @@ describe('HabitsService', () => {
               sortOrder: true,
             },
           },
+          goal: { select: { title: true } },
+          coach: { select: { name: true } },
+          organization: { select: { name: true, type: true } },
         },
       });
       expect(result.currentStreak).toBe(0);
@@ -409,6 +415,9 @@ describe('HabitsService', () => {
               sortOrder: true,
             },
           },
+          goal: { select: { title: true } },
+          coach: { select: { name: true } },
+          organization: { select: { name: true, type: true } },
         },
       });
       expect(result.title).toBe('Read 20 Pages');

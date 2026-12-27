@@ -1,12 +1,20 @@
 import { z } from 'zod';
 import { isoDateStringSchema } from '../common';
 import { frequencySchema, habitLifeAreaSummarySchema } from '../habits';
+import { organizationTypeSchema } from '../organizations/organization-type.schema';
 import { checkInStatusSchema } from './check-in-status.schema';
 
 export const dailyHabitCheckInItemSchema = z
   .object({
     habitId: z.uuid(),
+    organizationId: z.uuid(),
+    organizationName: z.string(),
+    organizationType: organizationTypeSchema,
     lifeAreaId: z.uuid(),
+    goalId: z.uuid().nullable(),
+    goalTitle: z.string().nullable(),
+    coachId: z.uuid().nullable(),
+    coachName: z.string().nullable(),
     title: z.string(),
     notes: z.string().nullable(),
     parentHabitId: z.uuid().nullable(),

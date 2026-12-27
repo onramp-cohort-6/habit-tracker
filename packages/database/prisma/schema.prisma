@@ -99,6 +99,7 @@ enum AiJobType {
   WEEKLY_INSIGHT
   HABIT_ADJUSTMENT
   PROGRAM_INSIGHT
+  GOAL_DRAFT_HABITS
 
   @@schema("public")
 }
@@ -147,9 +148,11 @@ model User {
   coachAssignments     CoachMemberAssignment[] @relation("CoachAssignments")
   memberAssignments    CoachMemberAssignment[] @relation("MemberAssignments")
   coachInvites         OrganizationInvite[]    @relation("CoachInvites")
-  recommendations      AiRecommendation[]
-  habitAdjustments     AiHabitAdjustment[]
-  weeklyInsights       AiWeeklyInsight[]
+  recommendations       AiRecommendation[]
+  habitAdjustments      AiHabitAdjustment[]
+  coachHabitAdjustments AiHabitAdjustment[] @relation("CoachHabitAdjustments")
+  goalTemplates         GoalTemplate[]      @relation("CoachGoalTemplates")
+  weeklyInsights        AiWeeklyInsight[]
   coachProgramInsights AiProgramInsight[]      @relation("CoachProgramInsights")
   aiJobs               AiJob[]
 
@@ -175,6 +178,7 @@ model OrganizationMembership {
   profiles          UserProfile[]
   lifeAreas         LifeArea[]
   goals             Goal[]
+  goalTemplates     GoalTemplate[]
   habits            Habit[]
   sharingConsents   SharingConsent[]
   coachAssignments  CoachMemberAssignment[] @relation("CoachMembershipAssignments")
@@ -287,9 +291,11 @@ model Organization {
   profiles         UserProfile[]
   invites          OrganizationInvite[]
   coachAssignments CoachMemberAssignment[]
-  lifeAreas        LifeArea[]
-  goals            Goal[]
-  habits           Habit[]
+  lifeAreas          LifeArea[]
+  goals              Goal[]
+  goalTemplates      GoalTemplate[]
+  goalTemplateHabits GoalTemplateHabit[]
+  habits             Habit[]
   checkIns         HabitCheckIn[]
   sharingConsents  SharingConsent[]
   recommendations  AiRecommendation[]
@@ -372,6 +378,49 @@ model Goal {
   @@schema("public")
 }
 
+model GoalTemplate {
+  id             String   @id @default(uuid())
+  organizationId String
+  coachId        String
+  title          String
+  description    String?  @db.Text
+  isArchived     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  coach           User                   @relation("CoachGoalTemplates", fields: [coachId], references: [id], onDelete: Cascade)
+  coachMembership OrganizationMembership @relation(fields: [coachId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+  habits          GoalTemplateHabit[]
+
+  @@index([organizationId, coachId, isArchived])
+  @@index([coachId])
+  @@schema("public")
+}
+
+model GoalTemplateHabit {
+  id              String        @id @default(uuid())
+  organizationId  String
+  templateId      String
+  lifeAreaId      String
+  title           String
+  notes           String?       @db.Text
+  frequencyType   FrequencyType @default(DAILY)
+  frequencyConfig Json?
+  sortOrder       Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template     GoalTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  lifeArea     LifeArea     @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([templateId])
+  @@index([lifeAreaId])
+  @@schema("public")
+}
+
 // ─── Habits ─────────────────────────────────────────────────────────────────
 
 model LifeArea {
@@ -390,9 +439,10 @@ model LifeArea {
   organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user            User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   membership      OrganizationMembership? @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
-  habits          Habit[]
-  recommendations AiRecommendation[]
-  weakestIn       AiWeeklyInsight[]
+  habits             Habit[]
+  goalTemplateHabits GoalTemplateHabit[]
+  recommendations    AiRecommendation[]
+  weakestIn          AiWeeklyInsight[]
 
   // Also serves as the organizationId index (leading column)
   @@unique([organizationId, key])
@@ -538,6 +588,8 @@ model AiHabitAdjustment {
   organizationId           String
   userId                   String
   habitId                  String
+  coachId                  String? // set when the habit is coach-assigned
+  requiresCoachApproval    Boolean          @default(false)
   suggestedTitle           String
   suggestedFrequencyType   FrequencyType
   suggestedFrequencyConfig Json?
@@ -550,11 +602,14 @@ model AiHabitAdjustment {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coach        User?        @relation("CoachHabitAdjustments", fields: [coachId], references: [id], onDelete: SetNull)
   habit        Habit        @relation(fields: [habitId, organizationId, userId], references: [id, organizationId, userId], onDelete: Cascade)
 
   // Leading organizationId also covers the organizationId index
   @@index([organizationId, userId, status])
+  @@index([organizationId, coachId, status])
   @@index([userId])
+  @@index([coachId])
   @@index([habitId])
   @@schema("public")
 }
@@ -614,6 +669,7 @@ model AiJob {
   idempotencyKey String      @unique // also used as the BullMQ jobId
   bullmqJobId    String?
   payload        Json?
+  result         Json?
   status         AiJobStatus @default(QUEUED)
   attempts       Int         @default(0)
   lastError      String?     @db.Text

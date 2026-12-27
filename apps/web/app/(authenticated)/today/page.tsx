@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -66,6 +66,7 @@ function TodayContent() {
 
   const [selectedDate, setSelectedDate] =
     useState<IsoDateString>(validParamDate);
+  const [sourceFilter, setSourceFilter] = useState<string>('ALL');
   const [collapsedAreaIds, setCollapsedAreaIds] = useState<
     Record<string, boolean>
   >({});
@@ -151,14 +152,67 @@ function TodayContent() {
     }
   };
 
+  const totalCompleted = checkInsDay?.totalCompleted ?? 0;
+  const totalScheduled = checkInsDay?.totalScheduled ?? 0;
+  const groups = useMemo(() => checkInsDay?.groups ?? [], [checkInsDay]);
+  const isAtToday = selectedDate >= todayIso;
+
+  const sourceKeyFor = (item: DailyHabitCheckInItem) =>
+    item.coachId
+      ? `${item.organizationId}:${item.coachId}`
+      : item.organizationType === 'PERSONAL'
+        ? 'PERSONAL'
+        : `${item.organizationId}:personal`;
+
+  const sourceLabelFor = (item: DailyHabitCheckInItem) => {
+    if (item.organizationType === 'PERSONAL') return 'Personal';
+    if (item.coachId) {
+      return `${item.organizationName} · Coach ${item.coachName ?? 'Assigned'}`;
+    }
+    return item.organizationName;
+  };
+
+  const sourceOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const g of groups) {
+      for (const item of g.habits) {
+        const key = sourceKeyFor(item);
+        if (!map.has(key)) {
+          map.set(key, sourceLabelFor(item));
+        }
+      }
+    }
+    return [...map.entries()];
+  }, [groups]);
+
+  const effectiveSourceFilter =
+    sourceFilter !== 'ALL' && sourceOptions.some(([k]) => k === sourceFilter)
+      ? sourceFilter
+      : 'ALL';
+
+  const visibleGroups = useMemo(() => {
+    if (effectiveSourceFilter === 'ALL') return groups;
+    return groups
+      .map((g) => {
+        const habits = g.habits.filter(
+          (item) => sourceKeyFor(item) === effectiveSourceFilter,
+        );
+        const completedCount = habits.filter(
+          (item) => item.status === 'COMPLETED',
+        ).length;
+        return {
+          ...g,
+          habits,
+          completedCount,
+          scheduledCount: habits.length,
+        };
+      })
+      .filter((g) => g.habits.length > 0);
+  }, [groups, effectiveSourceFilter]);
+
   if (user?.role === 'SUPER_ADMIN') {
     return null;
   }
-
-  const totalCompleted = checkInsDay?.totalCompleted ?? 0;
-  const totalScheduled = checkInsDay?.totalScheduled ?? 0;
-  const groups = checkInsDay?.groups ?? [];
-  const isAtToday = selectedDate >= todayIso;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
@@ -243,6 +297,43 @@ function TodayContent() {
           <HabitAdjustmentBanner />
         </div>
 
+        {/* Cross-org source filter pills (OHT-51) */}
+        {sourceOptions.length > 1 && (
+          <div
+            role="group"
+            aria-label="Filter habits by source"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <button
+              type="button"
+              onClick={() => setSourceFilter('ALL')}
+              className={cn(
+                'cursor-pointer rounded-full px-3 py-1 text-label-sm transition-colors',
+                effectiveSourceFilter === 'ALL'
+                  ? 'bg-primary text-on-primary'
+                  : 'border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface',
+              )}
+            >
+              All ({totalScheduled})
+            </button>
+            {sourceOptions.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setSourceFilter(key)}
+                className={cn(
+                  'cursor-pointer rounded-full px-3 py-1 text-label-sm transition-colors',
+                  effectiveSourceFilter === key
+                    ? 'bg-primary text-on-primary'
+                    : 'border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Habits Grouped by Colour-Coded Life Area */}
         <div className="flex flex-col gap-5">
           {isLoading ? (
@@ -293,7 +384,7 @@ function TodayContent() {
               </div>
             </div>
           ) : (
-            groups.map((group) => {
+            visibleGroups.map((group) => {
               const cfg = getLifeAreaStyle(
                 group.lifeArea.key,
                 group.lifeArea.colorHex,
@@ -397,6 +488,21 @@ function TodayContent() {
                                   >
                                     {item.title}
                                   </span>
+                                  <span
+                                    className={cn(
+                                      'shrink-0 rounded-full px-2 py-0.5 text-label-sm whitespace-nowrap',
+                                      item.coachId
+                                        ? 'bg-primary-100 text-on-primary-container'
+                                        : 'bg-surface-container-low text-on-surface-variant',
+                                    )}
+                                  >
+                                    {sourceLabelFor(item)}
+                                  </span>
+                                  {item.goalTitle && (
+                                    <span className="hidden shrink-0 rounded-full border border-outline-variant bg-surface px-2 py-0.5 text-label-sm whitespace-nowrap text-on-surface-variant sm:inline-flex">
+                                      {item.goalTitle}
+                                    </span>
+                                  )}
                                   {item.parentHabitId && <AdaptedFromAiBadge />}
                                   <button
                                     type="button"
@@ -459,24 +565,32 @@ function TodayContent() {
                                   >
                                     Add / Edit Check-in Note
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleEditHabit(item.habitId)
-                                    }
-                                    className="w-full cursor-pointer px-3 py-2 text-left text-body-sm text-on-surface hover:bg-surface-container-low"
-                                  >
-                                    Edit Habit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleArchiveHabit(item.habitId)
-                                    }
-                                    className="w-full cursor-pointer px-3 py-2 text-left text-body-sm text-error hover:bg-error-container/40"
-                                  >
-                                    Archive Habit
-                                  </button>
+                                  {item.organizationId ===
+                                    user?.organizationId &&
+                                    !item.coachId && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleEditHabit(item.habitId)
+                                          }
+                                          className="w-full cursor-pointer px-3 py-2 text-left text-body-sm text-on-surface hover:bg-surface-container-low"
+                                        >
+                                          Edit Habit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleArchiveHabit(
+                                              item.habitId,
+                                            )
+                                          }
+                                          className="w-full cursor-pointer px-3 py-2 text-left text-body-sm text-error hover:bg-error-container/40"
+                                        >
+                                          Archive Habit
+                                        </button>
+                                      </>
+                                    )}
                                 </div>
                               )}
                             </div>

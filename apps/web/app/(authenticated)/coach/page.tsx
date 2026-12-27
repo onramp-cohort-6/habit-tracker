@@ -16,6 +16,7 @@ import type {
 } from '@repo/contracts';
 import { EmptyState } from '@/components/cadence/empty-state';
 import { KpiCard } from '@/components/cadence/kpi-card';
+import { NeedsAttentionCard } from '@/components/coach/needs-attention-card';
 import { ProgramInsightCard } from '@/components/coach/program-insight-card';
 import { PageHeader } from '@/components/cadence/page-header';
 import {
@@ -88,13 +89,19 @@ export default function CoachOverviewPage() {
       ) : isLoading || !dashboard ? (
         <OverviewSkeleton />
       ) : (
-        <Overview dashboard={dashboard} />
+        <Overview dashboard={dashboard} isCoach={user?.role === 'COACH'} />
       )}
     </div>
   );
 }
 
-function Overview({ dashboard }: { dashboard: OrganizationDashboardResponse }) {
+function Overview({
+  dashboard,
+  isCoach,
+}: {
+  dashboard: OrganizationDashboardResponse;
+  isCoach: boolean;
+}) {
   const {
     suppressed,
     minimumParticipants,
@@ -190,6 +197,8 @@ function Overview({ dashboard }: { dashboard: OrganizationDashboardResponse }) {
           }
         />
       </section>
+
+      {isCoach && <NeedsAttentionCard />}
 
       <ProgramInsightCard />
 

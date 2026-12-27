@@ -5,6 +5,7 @@ import {
   ListChecks,
   ShieldCheck,
   Sparkles,
+  Target,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -39,6 +40,12 @@ export const APP_NAVIGATION: readonly NavItem[] = [
     title: 'Habits',
     href: '/habits',
     icon: ListChecks,
+    roles: MEMBER_ROLES,
+  },
+  {
+    title: 'Goals',
+    href: '/goals',
+    icon: Target,
     roles: MEMBER_ROLES,
   },
   {
@@ -90,6 +97,10 @@ export function getPageTitle(pathname: string) {
   if (pathname === '/onboarding') return 'Welcome to Cadence';
   if (pathname === '/settings') return 'Settings';
   if (pathname === '/coach') return 'Program Overview';
+  if (pathname === '/coach/members') return 'Members';
+  if (pathname.startsWith('/coach/members/')) return 'Member Detail';
+  if (pathname === '/coach/templates') return 'Goal Templates';
+  if (pathname === '/coach/adjustments') return 'Adjustment Queue';
   if (pathname === '/coach/insights') return 'Program Insights';
   if (pathname === '/coach/invites') return 'Team Invites';
   return (

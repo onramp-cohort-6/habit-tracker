@@ -26,7 +26,17 @@ export type HabitWithLifeArea = Habit & {
     colorHex: string;
     sortOrder: number;
   };
+  goal?: { title: string } | null;
+  coach?: { name: string } | null;
+  organization?: { name: string; type: 'PERSONAL' | 'ORGANIZATION' } | null;
 };
+
+export const HABIT_INCLUDE = {
+  lifeArea: { select: HABIT_LIFE_AREA_SELECT },
+  goal: { select: { title: true } },
+  coach: { select: { name: true } },
+  organization: { select: { name: true, type: true } },
+} as const;
 
 export function requireOrganizationId(user: User): string {
   if (!user.organizationId) {
@@ -171,10 +181,18 @@ export function toHabitResponse(
   const base = {
     id: row.id,
     organizationId: row.organizationId,
+    ...(row.organization
+      ? {
+          organizationName: row.organization.name,
+          organizationType: row.organization.type,
+        }
+      : {}),
     userId: row.userId,
     lifeAreaId: row.lifeAreaId,
     goalId: row.goalId,
+    ...(row.goal !== undefined ? { goalTitle: row.goal?.title ?? null } : {}),
     coachId: row.coachId,
+    ...(row.coach !== undefined ? { coachName: row.coach?.name ?? null } : {}),
     title: row.title,
     notes: row.notes,
     isArchived: row.isArchived,

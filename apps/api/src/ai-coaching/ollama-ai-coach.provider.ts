@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import {
+  goalDraftOutputSchema,
+  goalDraftPromptContextSchema,
   recommendationPromptContextSchema,
   recommendationSetSchema,
   weeklyInsightPromptContextSchema,
@@ -12,6 +14,7 @@ import {
   programInsightOutputSchema,
   ollamaChatRequestSchema,
   ollamaChatResponseSchema,
+  type GoalDraftPromptContext,
   type RecommendationPromptContext,
   type WeeklyInsightPromptContext,
   type HabitAdjustmentPromptContext,
@@ -60,6 +63,15 @@ export class OllamaAiCoachProvider implements AiCoachProvider {
         'Use only these metrics without recalculating them. Do not infer individual behavior.',
       programInsightPromptContextSchema.parse(ctx),
       programInsightOutputSchema,
+    );
+  }
+
+  generateGoalDraftHabits(ctx: GoalDraftPromptContext) {
+    return this.generate(
+      'Propose exactly habitCount concrete, sustainable, coach-assignable habits to achieve goalTitle (using goalDescription if present). ' +
+        'Choose lifeAreaKey only from availableLifeAreas. Use concise action titles and realistic frequencies.',
+      goalDraftPromptContextSchema.parse(ctx),
+      goalDraftOutputSchema,
     );
   }
 

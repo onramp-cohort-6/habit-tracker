@@ -56,6 +56,7 @@ const job: AiJob = {
   jobType: 'RECOMMENDATIONS',
   idempotencyKey: `${ID}-${profile.triggerHash}`,
   payload: { triggerHash: profile.triggerHash },
+  result: null,
   status: 'QUEUED',
   bullmqJobId: null,
   attempts: 0,

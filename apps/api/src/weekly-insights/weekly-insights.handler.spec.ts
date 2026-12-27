@@ -36,6 +36,7 @@ describe('WeeklyInsightsHandler', () => {
     userId: 'user',
     jobType: 'WEEKLY_INSIGHT',
     payload: { weekStartDate: '2026-12-14' },
+    result: null,
     createdAt: new Date('2026-12-21T03:00:00Z'),
     updatedAt: new Date('2026-12-21T03:00:00Z'),
     processedAt: null,

@@ -18,7 +18,7 @@ import { PrismaService } from '../database/prisma.service';
 import { calculateStreak, localDateFor } from '../dashboard';
 import type { AnalyticsCheckIn } from '../dashboard/analytics.types';
 import {
-  HABIT_LIFE_AREA_SELECT,
+  HABIT_INCLUDE,
   fromDbDate,
   requireOrganizationId,
   toAnalyticsHabit,
@@ -62,9 +62,7 @@ export class HabitsService {
       async (tx) => {
         const rows = await tx.habit.findMany({
           where,
-          include: {
-            lifeArea: { select: HABIT_LIFE_AREA_SELECT },
-          },
+          include: HABIT_INCLUDE,
           orderBy: { createdAt: 'desc' },
         });
         if (rows.length === 0) {
@@ -156,9 +154,7 @@ export class HabitsService {
         frequencyConfig: toFrequencyConfigJson(data),
         parentHabitId: data.parentHabitId ?? null,
       },
-      include: {
-        lifeArea: { select: HABIT_LIFE_AREA_SELECT },
-      },
+      include: HABIT_INCLUDE,
     });
 
     this.logger.log(
@@ -269,9 +265,7 @@ export class HabitsService {
           frequencyType: input.frequencyType,
           frequencyConfig: toFrequencyConfigJson(input),
         },
-        include: {
-          lifeArea: { select: HABIT_LIFE_AREA_SELECT },
-        },
+        include: HABIT_INCLUDE,
       });
     });
 
@@ -304,9 +298,7 @@ export class HabitsService {
       return tx.habit.update({
         where: { id: habitId },
         data: { isArchived: input.isArchived },
-        include: {
-          lifeArea: { select: HABIT_LIFE_AREA_SELECT },
-        },
+        include: HABIT_INCLUDE,
       });
     });
 

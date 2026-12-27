@@ -57,6 +57,7 @@ describe('AI job lifecycle', () => {
       row = {
         id: ID,
         ...data,
+        result: null,
         status: 'QUEUED',
         bullmqJobId: null,
         attempts: 0,

@@ -1,3 +1,4 @@
+export * from './goal-progress.schema';
 export * from './goal-create.request';
 export * from './goal-update.request';
 export * from './goal-archive.request';

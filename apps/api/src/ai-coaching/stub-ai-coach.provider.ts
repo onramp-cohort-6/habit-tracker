@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  goalDraftOutputSchema,
+  goalDraftPromptContextSchema,
   lifeAreaKeySchema,
   recommendationPromptContextSchema,
   recommendationSetSchema,
@@ -9,6 +11,7 @@ import {
   habitAdjustmentOutputSchema,
   programInsightPromptContextSchema,
   programInsightOutputSchema,
+  type GoalDraftPromptContext,
   type RecommendationPromptContext,
   type RecommendationSet,
   type WeeklyInsightPromptContext,
@@ -177,5 +180,60 @@ export class StubAiCoachProvider implements AiCoachProvider {
         summaryMarkdown: `- ${ctx.activeMemberCount} participants contributed to this reporting period.\n- Participation is ${ctx.participationRate}%; completion changed by ${ctx.completionDelta} percentage points.\n- Encourage optional, small routines across all four life areas.`,
       }),
     );
+  }
+
+  generateGoalDraftHabits(input: GoalDraftPromptContext) {
+    const ctx = goalDraftPromptContextSchema.parse(input);
+    const shortGoal = ctx.goalTitle.trim().slice(0, 48);
+    const templates = [
+      {
+        title: `Plan 10 minutes for ${shortGoal}`,
+        rationale: `Creates a clear daily trigger to advance "${shortGoal}".`,
+        frequency: { frequencyType: 'WEEKDAYS' as const, frequencyConfig: {} },
+      },
+      {
+        title: `20-minute focused session: ${shortGoal}`,
+        rationale: `Builds steady momentum without overwhelming your schedule.`,
+        frequency: {
+          frequencyType: 'X_PER_WEEK' as const,
+          frequencyConfig: { target: 3 },
+        },
+      },
+      {
+        title: `Quick evening check on ${shortGoal}`,
+        rationale: `Reinforces consistency and surfaces blockers early.`,
+        frequency: { frequencyType: 'DAILY' as const, frequencyConfig: {} },
+      },
+      {
+        title: `Share progress update on ${shortGoal}`,
+        rationale: `Light accountability keeps long-term goals moving forward.`,
+        frequency: {
+          frequencyType: 'X_PER_WEEK' as const,
+          frequencyConfig: { target: 1 },
+        },
+      },
+      {
+        title: `Review weekly milestone for ${shortGoal}`,
+        rationale: `Helps adjust effort before fatigue sets in.`,
+        frequency: {
+          frequencyType: 'CUSTOM_DAYS' as const,
+          frequencyConfig: { days: [5] },
+        },
+      },
+      {
+        title: `5-minute starter step toward ${shortGoal}`,
+        rationale: `Lowers friction on busy days so streaks stay alive.`,
+        frequency: { frequencyType: 'DAILY' as const, frequencyConfig: {} },
+      },
+    ];
+    const habits = templates.slice(0, ctx.habitCount).map((item, idx) => ({
+      title: item.title.slice(0, 120),
+      rationale: item.rationale.slice(0, 300),
+      lifeAreaKey:
+        ctx.availableLifeAreas[idx % ctx.availableLifeAreas.length] ?? 'health',
+      frequency: item.frequency,
+    }));
+    this.logger.debug('Generated deterministic goal draft habits');
+    return Promise.resolve(goalDraftOutputSchema.parse({ habits }));
   }
 }

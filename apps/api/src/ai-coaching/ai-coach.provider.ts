@@ -1,4 +1,6 @@
 import type {
+  GoalDraftOutput,
+  GoalDraftPromptContext,
   HabitAdjustmentOutput,
   HabitAdjustmentPromptContext,
   ProgramInsightOutput,
@@ -24,4 +26,7 @@ export interface AiCoachProvider {
   generateProgramInsight(
     ctx: ProgramInsightPromptContext,
   ): Promise<ProgramInsightOutput>;
+  generateGoalDraftHabits(
+    ctx: GoalDraftPromptContext,
+  ): Promise<GoalDraftOutput>;
 }

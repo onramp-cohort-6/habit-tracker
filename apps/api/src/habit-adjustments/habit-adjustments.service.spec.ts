@@ -57,6 +57,8 @@ describe('HabitAdjustmentsService', () => {
     parentHabitId: null,
     createdAt: new Date('2026-12-01T08:00:00.000Z'),
     updatedAt: new Date('2026-12-01T08:00:00.000Z'),
+    goalId: null,
+    coachId: null,
     lifeArea: learningArea,
   };
 
@@ -65,6 +67,8 @@ describe('HabitAdjustmentsService', () => {
     organizationId: caller.organizationId!,
     userId: caller.id,
     habitId,
+    coachId: null,
+    requiresCoachApproval: false,
     suggestedTitle: 'Read 15 pages',
     suggestedFrequencyType: 'WEEKDAYS' as const,
     suggestedFrequencyConfig: null,
@@ -245,7 +249,7 @@ describe('HabitAdjustmentsService', () => {
     it('generates and stores a PENDING adjustment without sending PII to the provider', async () => {
       prisma.habit.findFirst
         .mockResolvedValueOnce(baseHabit)
-        .mockResolvedValueOnce({ id: habitId });
+        .mockResolvedValueOnce({ id: habitId, coachId: null });
       prisma.organizationMembership.findFirst.mockResolvedValue({
         user: { timezone: 'UTC' },
       });
@@ -298,6 +302,8 @@ describe('HabitAdjustmentsService', () => {
           organizationId: caller.organizationId,
           userId: caller.id,
           habitId,
+          coachId: null,
+          requiresCoachApproval: false,
           suggestedTitle: 'Read 15 pages',
           suggestedFrequencyType: 'WEEKDAYS',
           suggestedFrequencyConfig: Prisma.DbNull,
@@ -360,6 +366,7 @@ describe('HabitAdjustmentsService', () => {
             organizationId: caller.organizationId,
             userId: caller.id,
             status: 'PENDING',
+            requiresCoachApproval: false,
             habit: { isArchived: false },
           },
         }),
@@ -376,6 +383,9 @@ describe('HabitAdjustmentsService', () => {
           missCountWindow: 3,
           status: 'PENDING',
           cooldownUntil: null,
+          requiresCoachApproval: false,
+          coachId: null,
+          memberId: caller.id,
           createdAt: FIXED_NOW,
           updatedAt: FIXED_NOW,
         },
@@ -488,6 +498,64 @@ describe('HabitAdjustmentsService', () => {
       await expect(service.dismiss(caller, adjustmentId)).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('blocks member from accepting or dismissing a coach-approval adjustment', async () => {
+      prisma.aiHabitAdjustment.findFirst.mockResolvedValue({
+        ...baseAdjustment,
+        coachId: 'coach-1',
+        requiresCoachApproval: true,
+      });
+      await expect(service.accept(caller, adjustmentId)).rejects.toThrow(
+        'reviewed by your coach',
+      );
+      await expect(service.dismiss(caller, adjustmentId)).rejects.toThrow(
+        'reviewed by your coach',
+      );
+    });
+
+    it('lets the assigning coach approve an adjustment preserving goalId and coachId', async () => {
+      const coach = {
+        ...caller,
+        id: 'coach-1',
+        role: 'COACH',
+      } as User;
+      const goalId = 'goal-1';
+      prisma.aiHabitAdjustment.findFirst.mockResolvedValue({
+        ...baseAdjustment,
+        coachId: coach.id,
+        requiresCoachApproval: true,
+        habit: { ...baseHabit, goalId, coachId: coach.id },
+      });
+      const coachAssignmentFindFirst = jest
+        .fn()
+        .mockResolvedValue({ id: 'a-1' });
+      (prisma as Record<string, unknown>).coachMemberAssignment = {
+        findFirst: coachAssignmentFindFirst,
+      };
+      prisma.aiHabitAdjustment.updateMany.mockResolvedValue({ count: 1 });
+      prisma.habit.updateMany.mockResolvedValue({ count: 1 });
+      habitsService.createHabit.mockResolvedValue({
+        ...baseHabit,
+        id: newHabitId,
+        goalId,
+        coachId: coach.id,
+        parentHabitId: habitId,
+      });
+
+      const res = await service.approveForCoach(coach, adjustmentId);
+      expect(habitsService.createHabit).toHaveBeenCalledWith(prisma, {
+        organizationId: caller.organizationId,
+        userId: caller.id,
+        lifeAreaId: learningArea.id,
+        goalId,
+        coachId: coach.id,
+        title: 'Read 15 pages',
+        notes: 'Before bed',
+        parentHabitId: habitId,
+        frequencyType: 'WEEKDAYS',
+      });
+      expect(res.adjustment.status).toBe('ACCEPTED');
     });
 
     it('throws ConflictException when dismissing an already processed adjustment', async () => {

@@ -8,7 +8,10 @@ import { MailModule } from './mail/mail.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { MembershipsModule } from './memberships/memberships.module';
 import { CoachAssignmentsModule } from './coach-assignments/coach-assignments.module';
+import { CoachToolsModule } from './coach-tools/coach-tools.module';
 import { GoalsModule } from './goals/goals.module';
+import { GoalTemplatesModule } from './goal-templates/goal-templates.module';
+import { GoalDraftsModule } from './goal-drafts/goal-drafts.module';
 import { SharingConsentModule } from './sharing-consent/sharing-consent.module';
 import { HabitsModule } from './habits/habits.module';
 import { CheckInsModule } from './check-ins/check-ins.module';
@@ -36,7 +39,10 @@ import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
     OrganizationsModule,
     MembershipsModule,
     CoachAssignmentsModule,
+    CoachToolsModule,
     GoalsModule,
+    GoalTemplatesModule,
+    GoalDraftsModule,
     SharingConsentModule,
     HabitsModule,
     CheckInsModule,

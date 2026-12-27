@@ -6,7 +6,19 @@ const {
   checkInsForDayRequestSchema,
   checkInsForDayResponseSchema,
   checkInUpsertRequestSchema,
+  coachMemberDetailResponseSchema,
+  coachMemberListResponseSchema,
+  coachNeedsAttentionResponseSchema,
   frequencySchema,
+  goalDraftCreateRequestSchema,
+  goalDraftJobResponseSchema,
+  goalDraftOutputSchema,
+  goalListRequestSchema,
+  goalProgressSchema,
+  goalResponseSchema,
+  goalTemplateAssignRequestSchema,
+  goalTemplateCreateRequestSchema,
+  goalTemplateResponseSchema,
   habitAdjustmentAcceptResponseSchema,
   habitAdjustmentJobPayloadSchema,
   habitAdjustmentListResponseSchema,
@@ -426,7 +438,14 @@ describe('check-in and history schemas', () => {
           habits: [
             {
               habitId: UUID_1,
+              organizationId: UUID_2,
+              organizationName: 'TechCorp',
+              organizationType: 'ORGANIZATION',
               lifeAreaId: UUID_4,
+              goalId: null,
+              goalTitle: null,
+              coachId: null,
+              coachName: null,
               title: 'Run 5k',
               notes: null,
               parentHabitId: null,
@@ -705,6 +724,181 @@ describe('habit adjustment contracts', () => {
         status: 'SUPERSEDED',
       }).success,
       false,
+    );
+  });
+});
+
+describe('OHT-51 coach tools, goals, templates, and AI draft schemas', () => {
+  it('validates goalProgressSchema, goalListRequestSchema, and enriched goalResponseSchema', () => {
+    const progress = {
+      linkedHabitsCount: 2,
+      activeHabitsCount: 2,
+      completedTodayCount: 1,
+      scheduledTodayCount: 2,
+      weeklyCompletionRate: 75,
+      totalCheckInsLast7Days: 6,
+    };
+    assert.equal(goalProgressSchema.safeParse(progress).success, true);
+    assert.deepEqual(goalListRequestSchema.parse({}), {
+      archived: false,
+      scope: 'all',
+    });
+    assert.equal(
+      goalResponseSchema.safeParse({
+        id: UUID_1,
+        organizationId: UUID_2,
+        organizationName: 'TechCorp',
+        organizationType: 'ORGANIZATION',
+        userId: UUID_3,
+        coachId: UUID_4,
+        coachName: 'Coach Ada',
+        title: 'Build stamina',
+        description: null,
+        isArchived: false,
+        createdAt: '2026-12-27T10:00:00.000Z',
+        updatedAt: '2026-12-27T10:00:00.000Z',
+        habits: [],
+        progress,
+      }).success,
+      true,
+    );
+  });
+
+  it('validates goal template create/assign/response and AI draft schemas', () => {
+    assert.equal(
+      goalTemplateCreateRequestSchema.safeParse({
+        title: 'Sleep Reset',
+        description: '2-week sleep plan',
+        habits: [
+          {
+            title: 'Lights out at 10:30pm',
+            lifeAreaId: UUID_1,
+            frequencyType: 'DAILY',
+          },
+        ],
+      }).success,
+      true,
+    );
+    assert.equal(
+      goalTemplateAssignRequestSchema.safeParse({ memberIds: [UUID_2] })
+        .success,
+      true,
+    );
+    assert.equal(
+      goalTemplateResponseSchema.safeParse({
+        id: UUID_1,
+        organizationId: UUID_2,
+        coachId: UUID_3,
+        title: 'Sleep Reset',
+        description: null,
+        isArchived: false,
+        createdAt: '2026-12-27T10:00:00.000Z',
+        updatedAt: '2026-12-27T10:00:00.000Z',
+        habits: [
+          {
+            id: UUID_4,
+            lifeAreaId: UUID_1,
+            lifeArea: {
+              id: UUID_1,
+              key: 'health',
+              name: 'Health',
+              colorHex: '#10B981',
+              sortOrder: 2,
+            },
+            title: 'Lights out',
+            notes: null,
+            sortOrder: 0,
+            frequencyType: 'DAILY',
+            frequencyConfig: null,
+          },
+        ],
+      }).success,
+      true,
+    );
+    assert.deepEqual(
+      goalDraftCreateRequestSchema.parse({ goalTitle: 'Run a 5k' }),
+      { goalTitle: 'Run a 5k', habitCount: 3 },
+    );
+    assert.equal(
+      goalDraftOutputSchema.safeParse({
+        habits: [
+          {
+            title: 'Walk 15 min',
+            rationale: 'Builds consistency safely.',
+            lifeAreaKey: 'health',
+            frequency: { frequencyType: 'DAILY', frequencyConfig: {} },
+          },
+        ],
+      }).success,
+      true,
+    );
+    assert.equal(
+      goalDraftJobResponseSchema.safeParse({
+        job: {
+          id: UUID_1,
+          jobType: 'GOAL_DRAFT_HABITS',
+          status: 'SUCCEEDED',
+          lastError: null,
+        },
+        habits: [
+          {
+            title: 'Walk 15 min',
+            rationale: 'Builds consistency safely.',
+            lifeAreaKey: 'health',
+            lifeAreaId: UUID_2,
+            frequencyType: 'DAILY',
+            frequencyConfig: null,
+          },
+        ],
+      }).success,
+      true,
+    );
+  });
+
+  it('validates coach roster, needs-attention, and member detail schemas', () => {
+    const member = {
+      memberId: UUID_1,
+      name: 'Maya',
+      assignedAt: '2026-12-01T00:00:00.000Z',
+      sharingScope: 'SUMMARY_ONLY',
+      assignedGoalsCount: 1,
+      assignedHabitsCount: 2,
+      assignedCompletionRate7d: 30,
+      missedDays7d: 4,
+      needsAttention: true,
+      attentionReason: '30% adherence over 7 days',
+      pendingAdjustmentsCount: 1,
+    };
+    assert.equal(
+      coachMemberListResponseSchema.safeParse({
+        members: [member],
+        needsAttention: [member],
+      }).success,
+      true,
+    );
+    assert.equal(
+      coachNeedsAttentionResponseSchema.safeParse({
+        members: [member],
+        pendingAdjustmentsCount: 1,
+      }).success,
+      true,
+    );
+    assert.equal(
+      coachMemberDetailResponseSchema.safeParse({
+        member: {
+          id: UUID_1,
+          name: 'Maya',
+          assignedAt: '2026-12-01T00:00:00.000Z',
+          sharingScope: 'SUMMARY_ONLY',
+        },
+        assignedGoals: [],
+        personalSummary: { overallScore: 60, lifeAreas: [] },
+        personalGoals: [],
+        personalHabits: [],
+        pendingAdjustments: [],
+        sharedLifeAreas: [],
+      }).success,
+      true,
     );
   });
 });

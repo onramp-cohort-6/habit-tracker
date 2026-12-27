@@ -21,17 +21,27 @@ import type {
 import { PrismaService } from '../database/prisma.service';
 import { AiJobsService } from '../ai-coaching/ai-jobs.service';
 import {
+  HABIT_INCLUDE,
   HABIT_LIFE_AREA_SELECT,
+  fromDbDate,
   requireOrganizationId,
+  toAnalyticsHabit,
   toFrequencyConfigJson,
   toHabitResponse,
 } from '../habits/habit-mapper';
+import { addDays, calculateStreak, localDateFor } from '../dashboard';
+import type { AnalyticsCheckIn } from '../dashboard/analytics.types';
+import { computeGoalProgress } from './goal-progress';
 import { computeTriggerHash } from '../profiles/trigger-hash';
 
 const GOAL_INCLUDE = {
+  organization: { select: { name: true, type: true } },
   coach: { select: { name: true } },
   habits: {
-    include: { lifeArea: { select: HABIT_LIFE_AREA_SELECT } },
+    include: {
+      lifeArea: { select: HABIT_LIFE_AREA_SELECT },
+      coach: { select: { name: true } },
+    },
     orderBy: { createdAt: 'asc' as const },
   },
 } as const;
@@ -40,10 +50,16 @@ type GoalWithRelations = Prisma.GoalGetPayload<{
   include: typeof GOAL_INCLUDE;
 }>;
 
-function toGoalResponse(row: GoalWithRelations): GoalResponse {
+function toGoalResponse(
+  row: GoalWithRelations,
+  progress?: GoalResponse['progress'],
+  streaksByHabitId?: ReadonlyMap<string, number>,
+): GoalResponse {
   return {
     id: row.id,
     organizationId: row.organizationId,
+    organizationName: row.organization.name,
+    organizationType: row.organization.type,
     userId: row.userId,
     coachId: row.coachId,
     coachName: row.coach?.name ?? null,
@@ -52,7 +68,10 @@ function toGoalResponse(row: GoalWithRelations): GoalResponse {
     isArchived: row.isArchived,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    habits: row.habits.map((h) => toHabitResponse(h)),
+    habits: row.habits.map((h) =>
+      toHabitResponse(h, streaksByHabitId?.get(h.id)),
+    ),
+    ...(progress ? { progress } : {}),
   };
 }
 
@@ -70,19 +89,77 @@ export class GoalsService {
     query: GoalListRequest,
   ): Promise<GoalListResponse> {
     const organizationId = requireOrganizationId(caller);
-    const rows = await this.prisma.withTenantContext(caller, (tx) =>
-      tx.goal.findMany({
+    const useAllOrgs = query.scope !== 'current';
+    const today = localDateFor(new Date(), caller.timezone || 'UTC');
+    const runner = useAllOrgs
+      ? <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) =>
+          this.prisma.withMemberCrossOrgContext(caller, fn)
+      : <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) =>
+          this.prisma.withTenantContext(caller, fn);
+
+    const { rows, checkIns } = await runner(async (tx) => {
+      const rows = await tx.goal.findMany({
         where: {
-          organizationId,
           userId: caller.id,
           isArchived: query.archived,
+          ...(useAllOrgs
+            ? query.organizationId
+              ? { organizationId: query.organizationId }
+              : {}
+            : { organizationId }),
           ...(query.coachId ? { coachId: query.coachId } : {}),
         },
         include: GOAL_INCLUDE,
         orderBy: { createdAt: 'desc' },
+      });
+      const habitIds = rows.flatMap((g) => g.habits.map((h) => h.id));
+      if (habitIds.length === 0) {
+        return { rows, checkIns: [] };
+      }
+      const checkIns = await tx.habitCheckIn.findMany({
+        where: {
+          userId: caller.id,
+          habitId: { in: habitIds },
+          status: 'COMPLETED',
+          checkInDate: { lte: new Date(`${today}T00:00:00.000Z`) },
+        },
+        select: { habitId: true, checkInDate: true, status: true },
+      });
+      return { rows, checkIns };
+    });
+
+    const analyticsCheckIns: AnalyticsCheckIn[] = checkIns.map((c) => ({
+      habitId: c.habitId,
+      checkInDate: fromDbDate(c.checkInDate),
+      status: c.status,
+    }));
+    const checkInsByHabit = new Map<string, AnalyticsCheckIn[]>();
+    for (const c of analyticsCheckIns) {
+      const existing = checkInsByHabit.get(c.habitId);
+      if (existing) existing.push(c);
+      else checkInsByHabit.set(c.habitId, [c]);
+    }
+
+    return {
+      goals: rows.map((row) => {
+        const streaks = new Map<string, number>();
+        const rowCheckIns: AnalyticsCheckIn[] = [];
+        for (const h of row.habits) {
+          const habitCheckIns = checkInsByHabit.get(h.id) ?? [];
+          rowCheckIns.push(...habitCheckIns);
+          streaks.set(
+            h.id,
+            calculateStreak(toAnalyticsHabit(h), habitCheckIns, today)
+              .currentStreak,
+          );
+        }
+        return toGoalResponse(
+          row,
+          computeGoalProgress(row.habits, rowCheckIns, today),
+          streaks,
+        );
       }),
-    );
-    return { goals: rows.map(toGoalResponse) };
+    };
   }
 
   async createForMember(
@@ -213,21 +290,75 @@ export class GoalsService {
     query: GoalListRequest,
   ): Promise<GoalListResponse> {
     const organizationId = requireOrganizationId(coach);
-    const rows = await this.prisma.withTenantContext(coach, async (tx) => {
-      await this.assertAssigned(tx, organizationId, coach.id, memberId);
-      // RLS further limits visibility to this coach's assigned goals, plus personal goals
-      // only if the member granted FULL_HABITS consent to this coach.
-      return tx.goal.findMany({
-        where: {
-          organizationId,
-          userId: memberId,
-          isArchived: query.archived,
-        },
-        include: GOAL_INCLUDE,
-        orderBy: { createdAt: 'desc' },
-      });
-    });
-    return { goals: rows.map(toGoalResponse) };
+    const today = localDateFor(new Date(), coach.timezone || 'UTC');
+    const { rows, checkIns } = await this.prisma.withTenantContext(
+      coach,
+      async (tx) => {
+        await this.assertAssigned(tx, organizationId, coach.id, memberId);
+        // RLS further limits visibility to this coach's assigned goals, plus personal goals
+        // only if the member granted FULL_HABITS consent to this coach.
+        const rows = await tx.goal.findMany({
+          where: {
+            organizationId,
+            userId: memberId,
+            isArchived: query.archived,
+          },
+          include: GOAL_INCLUDE,
+          orderBy: { createdAt: 'desc' },
+        });
+        const habitIds = rows.flatMap((g) => g.habits.map((h) => h.id));
+        if (habitIds.length === 0) {
+          return { rows, checkIns: [] };
+        }
+        const checkIns = await tx.habitCheckIn.findMany({
+          where: {
+            organizationId,
+            userId: memberId,
+            habitId: { in: habitIds },
+            status: 'COMPLETED',
+            checkInDate: {
+              gte: new Date(`${addDays(today, -30)}T00:00:00.000Z`),
+              lte: new Date(`${today}T00:00:00.000Z`),
+            },
+          },
+          select: { habitId: true, checkInDate: true, status: true },
+        });
+        return { rows, checkIns };
+      },
+    );
+
+    const checkInsByHabit = new Map<string, AnalyticsCheckIn[]>();
+    for (const c of checkIns) {
+      const entry: AnalyticsCheckIn = {
+        habitId: c.habitId,
+        checkInDate: fromDbDate(c.checkInDate),
+        status: c.status,
+      };
+      const existing = checkInsByHabit.get(c.habitId);
+      if (existing) existing.push(entry);
+      else checkInsByHabit.set(c.habitId, [entry]);
+    }
+
+    return {
+      goals: rows.map((row) => {
+        const streaks = new Map<string, number>();
+        const rowCheckIns: AnalyticsCheckIn[] = [];
+        for (const h of row.habits) {
+          const habitCheckIns = checkInsByHabit.get(h.id) ?? [];
+          rowCheckIns.push(...habitCheckIns);
+          streaks.set(
+            h.id,
+            calculateStreak(toAnalyticsHabit(h), habitCheckIns, today)
+              .currentStreak,
+          );
+        }
+        return toGoalResponse(
+          row,
+          computeGoalProgress(row.habits, rowCheckIns, today),
+          streaks,
+        );
+      }),
+    };
   }
 
   async createForCoach(
@@ -410,7 +541,7 @@ export class GoalsService {
           frequencyType: input.frequencyType,
           frequencyConfig: toFrequencyConfigJson(input),
         },
-        include: { lifeArea: { select: HABIT_LIFE_AREA_SELECT } },
+        include: HABIT_INCLUDE,
       });
     });
     return toHabitResponse(created, 0);

@@ -3,7 +3,15 @@
 import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BarChart3, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
+import {
+  BarChart3,
+  ClipboardList,
+  SlidersHorizontal,
+  Sparkles,
+  UserPlus,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import { useUser } from '@/hooks/use-auth';
 import { homeRouteFor } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
@@ -14,8 +22,28 @@ const COACH_NAVIGATION: readonly {
   title: string;
   href: string;
   icon: LucideIcon;
+  coachOnly?: boolean;
+  adminLabel?: string;
 }[] = [
   { title: 'Program Overview', href: '/coach', icon: BarChart3 },
+  {
+    title: 'Members',
+    href: '/coach/members',
+    icon: Users,
+    adminLabel: 'Roster',
+  },
+  {
+    title: 'Templates',
+    href: '/coach/templates',
+    icon: ClipboardList,
+    coachOnly: true,
+  },
+  {
+    title: 'Adjustments',
+    href: '/coach/adjustments',
+    icon: SlidersHorizontal,
+    coachOnly: true,
+  },
   { title: 'Program Insights', href: '/coach/insights', icon: Sparkles },
   { title: 'Team Invites', href: '/coach/invites', icon: UserPlus },
 ];
@@ -33,7 +61,11 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
     }
   }, [isAllowed, isLoading, router, user]);
 
-  if (!isAllowed) return null;
+  if (!isAllowed || !user) return null;
+
+  const items = COACH_NAVIGATION.filter(
+    (item) => !item.coachOnly || user.role === 'COACH',
+  );
 
   return (
     <div className="space-y-6">
@@ -41,8 +73,15 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
         aria-label="Coach console"
         className="flex flex-wrap gap-1 rounded-lg border bg-card p-1 sm:w-fit"
       >
-        {COACH_NAVIGATION.map((item) => {
-          const active = pathname === item.href;
+        {items.map((item) => {
+          const active =
+            item.href === '/coach'
+              ? pathname === '/coach'
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const label =
+            user.role === 'ORG_ADMIN' && item.adminLabel
+              ? item.adminLabel
+              : item.title;
           return (
             <Link
               key={item.href}
@@ -56,7 +95,7 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
               )}
             >
               <item.icon className="size-4" aria-hidden />
-              {item.title}
+              {label}
             </Link>
           );
         })}

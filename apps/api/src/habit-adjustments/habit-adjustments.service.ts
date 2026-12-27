@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -43,10 +44,13 @@ import {
 } from './adjustment-evaluator';
 
 type AdjustmentWithHabit = AiHabitAdjustment & {
+  user?: { name: string } | null;
   habit: {
     id: string;
     title: string;
     lifeAreaId: string;
+    goalId: string | null;
+    coachId: string | null;
     notes: string | null;
     isArchived: boolean;
     lifeArea: {
@@ -60,11 +64,14 @@ type AdjustmentWithHabit = AiHabitAdjustment & {
 };
 
 const ADJUSTMENT_HABIT_INCLUDE = {
+  user: { select: { name: true } },
   habit: {
     select: {
       id: true,
       title: true,
       lifeAreaId: true,
+      goalId: true,
+      coachId: true,
       notes: true,
       isArchived: true,
       lifeArea: { select: HABIT_LIFE_AREA_SELECT },
@@ -72,7 +79,7 @@ const ADJUSTMENT_HABIT_INCLUDE = {
   },
 } as const;
 
-function toAdjustmentResponse(
+export function toAdjustmentResponse(
   row: AdjustmentWithHabit,
 ): HabitAdjustmentResponse {
   return {
@@ -89,6 +96,10 @@ function toAdjustmentResponse(
     missCountWindow: row.missCountWindow,
     status: row.status,
     cooldownUntil: row.cooldownUntil,
+    requiresCoachApproval: row.requiresCoachApproval,
+    coachId: row.coachId,
+    memberId: row.userId,
+    ...(row.user ? { memberName: row.user.name } : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -439,7 +450,7 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           userId,
           isArchived: false,
         },
-        select: { id: true },
+        select: { id: true, coachId: true },
       });
       if (!currentHabit) {
         return;
@@ -466,6 +477,8 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           organizationId: job.organizationId,
           userId,
           habitId,
+          coachId: currentHabit.coachId ?? null,
+          requiresCoachApproval: Boolean(currentHabit.coachId),
           suggestedTitle: output.suggestedTitle,
           suggestedFrequencyType: normalizedFrequency.frequencyType,
           suggestedFrequencyConfig: toFrequencyConfigJson(normalizedFrequency),
@@ -490,6 +503,7 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           organizationId,
           userId: caller.id,
           status: 'PENDING',
+          requiresCoachApproval: false,
           habit: { isArchived: false },
         },
         include: ADJUSTMENT_HABIT_INCLUDE,
@@ -518,6 +532,11 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
 
       if (!existing) {
         throw new NotFoundException('Habit adjustment not found');
+      }
+      if (existing.requiresCoachApproval) {
+        throw new ForbiddenException(
+          'This coach-assigned habit adjustment must be reviewed by your coach',
+        );
       }
       if (existing.status !== 'PENDING') {
         throw new ConflictException(
@@ -611,6 +630,11 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
       if (!existing) {
         throw new NotFoundException('Habit adjustment not found');
       }
+      if (existing.requiresCoachApproval) {
+        throw new ForbiddenException(
+          'This coach-assigned habit adjustment must be reviewed by your coach',
+        );
+      }
       if (existing.status !== 'PENDING') {
         throw new ConflictException(
           'Habit adjustment has already been processed',
@@ -644,5 +668,184 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
       `Dismissed habit adjustment ${adjustmentId} until ${cooldownUntil.toISOString()}`,
     );
     return response;
+  }
+
+  // ─── Coach approval for AI adjustments on coach-assigned habits (OHT-51) ──
+
+  async listPendingForCoach(
+    coach: User,
+    memberId?: string,
+  ): Promise<HabitAdjustmentListResponse> {
+    const organizationId = requireOrganizationId(coach);
+    const rows = await this.prisma.withTenantContext(coach, (tx) =>
+      tx.aiHabitAdjustment.findMany({
+        where: {
+          organizationId,
+          coachId: coach.id,
+          requiresCoachApproval: true,
+          status: 'PENDING',
+          ...(memberId ? { userId: memberId } : {}),
+          habit: { isArchived: false },
+        },
+        include: ADJUSTMENT_HABIT_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+    return { adjustments: rows.map(toAdjustmentResponse) };
+  }
+
+  async approveForCoach(
+    coach: User,
+    adjustmentId: string,
+  ): Promise<HabitAdjustmentAcceptResponse> {
+    const organizationId = requireOrganizationId(coach);
+
+    const result = await this.prisma.withTenantContext(coach, async (tx) => {
+      const existing = await tx.aiHabitAdjustment.findFirst({
+        where: {
+          id: adjustmentId,
+          organizationId,
+          coachId: coach.id,
+          requiresCoachApproval: true,
+        },
+        include: ADJUSTMENT_HABIT_INCLUDE,
+      });
+      if (!existing) {
+        throw new NotFoundException('Habit adjustment not found');
+      }
+      if (existing.status !== 'PENDING') {
+        throw new ConflictException(
+          'Habit adjustment has already been processed',
+        );
+      }
+      if (existing.habit.isArchived) {
+        throw new BadRequestException(
+          'Cannot approve an adjustment for an archived habit',
+        );
+      }
+
+      const assignment = await tx.coachMemberAssignment.findFirst({
+        where: {
+          organizationId,
+          coachId: coach.id,
+          memberId: existing.userId,
+          unassignedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!assignment) {
+        throw new ForbiddenException('This member is not assigned to you');
+      }
+
+      const claimed = await tx.aiHabitAdjustment.updateMany({
+        where: {
+          id: adjustmentId,
+          organizationId,
+          coachId: coach.id,
+          status: 'PENDING',
+        },
+        data: { status: 'ACCEPTED' },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException(
+          'Habit adjustment has already been processed',
+        );
+      }
+
+      const archived = await tx.habit.updateMany({
+        where: {
+          id: existing.habitId,
+          organizationId,
+          userId: existing.userId,
+          coachId: coach.id,
+          isArchived: false,
+        },
+        data: { isArchived: true },
+      });
+      if (archived.count !== 1) {
+        throw new BadRequestException(
+          'Cannot approve an adjustment for an archived habit',
+        );
+      }
+
+      const frequency = toFrequency(
+        existing.suggestedFrequencyType,
+        existing.suggestedFrequencyConfig,
+      );
+      const habit = await this.habitsService.createHabit(tx, {
+        organizationId,
+        userId: existing.userId,
+        lifeAreaId: existing.habit.lifeAreaId,
+        goalId: existing.habit.goalId,
+        coachId: coach.id,
+        title: existing.suggestedTitle,
+        notes: existing.habit.notes,
+        parentHabitId: existing.habitId,
+        ...frequency,
+      });
+
+      return {
+        adjustment: toAdjustmentResponse({
+          ...existing,
+          status: 'ACCEPTED',
+          updatedAt: this.now(),
+        }),
+        habit,
+      };
+    });
+
+    this.logger.log(
+      `Coach ${coach.id} approved adjustment ${adjustmentId} -> created habit ${result.habit.id}`,
+    );
+    return result;
+  }
+
+  async dismissForCoach(
+    coach: User,
+    adjustmentId: string,
+  ): Promise<HabitAdjustmentResponse> {
+    const organizationId = requireOrganizationId(coach);
+    const now = this.now();
+    const cooldownUntil = new Date(now.getTime() + DISMISS_COOLDOWN_MS);
+
+    return this.prisma.withTenantContext(coach, async (tx) => {
+      const existing = await tx.aiHabitAdjustment.findFirst({
+        where: {
+          id: adjustmentId,
+          organizationId,
+          coachId: coach.id,
+          requiresCoachApproval: true,
+        },
+        include: ADJUSTMENT_HABIT_INCLUDE,
+      });
+      if (!existing) {
+        throw new NotFoundException('Habit adjustment not found');
+      }
+      if (existing.status !== 'PENDING') {
+        throw new ConflictException(
+          'Habit adjustment has already been processed',
+        );
+      }
+      const claimed = await tx.aiHabitAdjustment.updateMany({
+        where: {
+          id: adjustmentId,
+          organizationId,
+          coachId: coach.id,
+          status: 'PENDING',
+        },
+        data: { status: 'DISMISSED', cooldownUntil },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException(
+          'Habit adjustment has already been processed',
+        );
+      }
+      return toAdjustmentResponse({
+        ...existing,
+        status: 'DISMISSED',
+        cooldownUntil,
+        updatedAt: now,
+      });
+    });
   }
 }

@@ -9,6 +9,7 @@ import { getLifeAreaStyle } from '@/components/brand/life-areas';
 import {
   AdaptedFromAiBadge,
   FrequencyPill,
+  LifeAreaBadge,
   StreakPill,
 } from '@/components/habits/habit-badges';
 import {
@@ -246,6 +247,12 @@ export default function HabitsPage() {
                     Habit
                   </th>
                   <th className="px-4 py-3 font-body text-label-sm text-on-surface-variant">
+                    Life Area
+                  </th>
+                  <th className="px-4 py-3 font-body text-label-sm text-on-surface-variant">
+                    Goal &amp; Source
+                  </th>
+                  <th className="px-4 py-3 font-body text-label-sm text-on-surface-variant">
                     Frequency
                   </th>
                   <th className="px-4 py-3 font-body text-label-sm text-on-surface-variant">
@@ -284,6 +291,35 @@ export default function HabitsPage() {
                             {habit.title}
                           </span>
                           {habit.parentHabitId && <AdaptedFromAiBadge />}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4">
+                        {habit.lifeArea ? (
+                          <LifeAreaBadge
+                            areaKey={habit.lifeArea.key}
+                            name={habit.lifeArea.name}
+                            colorHex={habit.lifeArea.colorHex}
+                          />
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {habit.coachId ? (
+                            <span className="rounded-full bg-primary-100 px-2 py-0.5 text-label-sm text-on-primary-container">
+                              Coach: {habit.coachName ?? 'Assigned'}
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-surface-container-low px-2 py-0.5 text-label-sm text-on-surface-variant">
+                              Personal
+                            </span>
+                          )}
+                          {habit.goalTitle && (
+                            <span className="rounded-full border border-outline-variant bg-surface px-2 py-0.5 text-label-sm text-on-surface">
+                              Goal: {habit.goalTitle}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-4">

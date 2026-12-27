@@ -5,5 +5,6 @@ export const aiJobTypeSchema = z.enum([
   'WEEKLY_INSIGHT',
   'HABIT_ADJUSTMENT',
   'PROGRAM_INSIGHT',
+  'GOAL_DRAFT_HABITS',
 ]);
 export type AiJobType = z.infer<typeof aiJobTypeSchema>;

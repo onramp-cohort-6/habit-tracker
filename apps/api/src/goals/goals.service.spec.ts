@@ -35,6 +35,9 @@ function harness() {
     withTenantContext: jest.fn((_u: User, fn: (c: typeof tx) => unknown) =>
       fn(tx),
     ),
+    withMemberCrossOrgContext: jest.fn(
+      (_u: User, fn: (c: typeof tx) => unknown) => fn(tx),
+    ),
   };
   const jobs = {
     reserve: jest.fn(),
@@ -53,6 +56,7 @@ function harness() {
 const goalRow = (overrides: Record<string, unknown> = {}) => ({
   id: 'goal-1',
   organizationId: ORG,
+  organization: { name: 'TechCorp', type: 'ORGANIZATION' as const },
   userId: MEMBER,
   coachId: null,
   coach: null,

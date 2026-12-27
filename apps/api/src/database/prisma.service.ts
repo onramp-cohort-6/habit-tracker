@@ -1,4 +1,8 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { PrismaClient, PrismaPg, type Prisma, type User } from '@repo/db';
 
 /**
@@ -73,7 +77,35 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
       await tx.$executeRaw`SELECT
         set_config('app.current_organization_id', ${user.organizationId ?? ''}, true),
         set_config('app.current_user_id', ${user.id ?? ''}, true),
-        set_config('app.current_role', ${user.role ?? ''}, true)`;
+        set_config('app.current_role', ${user.role ?? ''}, true),
+        set_config('app.member_cross_org_read', 'false', true)`;
+      await tx.$executeRawUnsafe(`SET LOCAL ROLE ${TENANT_DB_ROLE}`);
+      return fn(tx);
+    });
+  }
+
+  /**
+   * Runs `fn` for verified member cross-org self-reads (unified /today and
+   * cross-org /goals). RLS permits SELECT only on rows owned by `user.id`
+   * inside organizations where the caller holds an ACTIVE MEMBER membership
+   * (and shared life areas of those orgs). All writes remain blocked because
+   * INSERT/UPDATE/DELETE policies still require `app.current_organization_id`.
+   */
+  async withMemberCrossOrgContext<T>(
+    user: Pick<User, 'id' | 'role'>,
+    fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    if (user.role !== 'MEMBER') {
+      throw new ForbiddenException(
+        'Cross-organization self-read is available to members only',
+      );
+    }
+    return this.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT
+        set_config('app.current_organization_id', '', true),
+        set_config('app.current_user_id', ${user.id}, true),
+        set_config('app.current_role', 'MEMBER', true),
+        set_config('app.member_cross_org_read', 'true', true)`;
       await tx.$executeRawUnsafe(`SET LOCAL ROLE ${TENANT_DB_ROLE}`);
       return fn(tx);
     });
