@@ -9,3 +9,5 @@ export * from './organization-invite-create.request';
 export * from './organization-invite.response';
 export * from './organization-invite-create.response';
 export * from './organization-invite-list.response';
+export * from './organization-invite-accept.request';
+export * from './organization-invite-accept.response';

@@ -82,6 +82,14 @@ export class RegistrationService {
         where: { id: admin.id },
         data: { organizationId: organization.id },
       });
+      await tx.organizationMembership.create({
+        data: {
+          userId: admin.id,
+          organizationId: organization.id,
+          role: 'ORG_ADMIN',
+          status: 'ACTIVE',
+        },
+      });
       await createDefaultLifeAreas(tx, organization.id);
 
       this.logger.log(`Organization ${organization.id} registered (PENDING)`);
@@ -112,6 +120,14 @@ export class RegistrationService {
     await tx.user.update({
       where: { id: user.id },
       data: { organizationId: organization.id },
+    });
+    await tx.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: organization.id,
+        role: 'MEMBER',
+        status: 'ACTIVE',
+      },
     });
     await createDefaultLifeAreas(tx, organization.id);
 
@@ -157,12 +173,20 @@ export class RegistrationService {
       throw new BadRequestException(INVALID_INVITE_MESSAGE);
     }
 
-    await tx.user.create({
+    const created = await tx.user.create({
       data: {
         name,
         email,
         role: invite.targetRole,
         organizationId: invite.organizationId,
+      },
+    });
+    await tx.organizationMembership.create({
+      data: {
+        userId: created.id,
+        organizationId: invite.organizationId,
+        role: invite.targetRole,
+        status: 'ACTIVE',
       },
     });
 

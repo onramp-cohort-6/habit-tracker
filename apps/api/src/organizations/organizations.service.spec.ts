@@ -24,10 +24,14 @@ describe('OrganizationsService', () => {
 
   it('approves a pending organization', async () => {
     prisma.organization.updateMany.mockResolvedValue({ count: 1 });
-    prisma.organization.findUnique.mockResolvedValue({ status: 'ACTIVE' });
+    prisma.organization.findUnique.mockResolvedValue({
+      status: 'ACTIVE',
+      _count: { memberships: 3 },
+    });
 
     await expect(service.approve('org-1', 'admin-1')).resolves.toEqual({
       status: 'ACTIVE',
+      _count: { users: 3 },
     });
     expect(prisma.organization.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'org-1', status: 'PENDING' } }),
@@ -36,7 +40,10 @@ describe('OrganizationsService', () => {
 
   it('refuses to act on an organization that is not pending', async () => {
     prisma.organization.updateMany.mockResolvedValue({ count: 0 });
-    prisma.organization.findUnique.mockResolvedValue({ status: 'REJECTED' });
+    prisma.organization.findUnique.mockResolvedValue({
+      status: 'REJECTED',
+      _count: { memberships: 1 },
+    });
 
     await expect(service.approve('org-1', 'admin-1')).rejects.toBeInstanceOf(
       ConflictException,

@@ -100,8 +100,8 @@ export class WeeklyInsightsService {
     try {
       await this.prisma.withTenantContext(caller, async (tx) => {
         // Serialize concurrent explicit retries; no provider runs in this lock.
-        await tx.user.updateMany({
-          where: { id: caller.id, organizationId },
+        await tx.organizationMembership.updateMany({
+          where: { userId: caller.id, organizationId, status: 'ACTIVE' },
           data: { updatedAt: this.now() },
         });
         const existing = await tx.aiJob.findFirst({

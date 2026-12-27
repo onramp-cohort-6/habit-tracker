@@ -59,10 +59,19 @@ describe('Profiles and onboarding (e2e)', () => {
         createdById: user.id,
       },
     });
-    return prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id: user.id, organizationId: null },
       data: { organizationId: org.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: org.id,
+        role: user.role,
+        status: 'ACTIVE',
+      },
+    });
+    return updated;
   }
 
   async function cookie(user: User) {
@@ -183,8 +192,8 @@ describe('Profiles and onboarding (e2e)', () => {
     const hash = computeTriggerHash(complete);
     expect(stored).toMatchObject({
       jobType: 'RECOMMENDATIONS',
-      idempotencyKey: `${user.id}-${hash}`,
-      bullmqJobId: `${user.id}-${hash}`,
+      idempotencyKey: `rec-${user.organizationId}-${user.id}-${hash}`,
+      bullmqJobId: `rec-${user.organizationId}-${user.id}-${hash}`,
       status: 'QUEUED',
       payload: { triggerHash: hash },
     });
@@ -355,6 +364,14 @@ describe('Profiles and onboarding (e2e)', () => {
         role: 'COACH',
         organizationId: a.organizationId,
         isConfirmed: true,
+      },
+    });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: coach.id,
+        organizationId: a.organizationId!,
+        role: 'COACH',
+        status: 'ACTIVE',
       },
     });
     userIds.push(coach.id);

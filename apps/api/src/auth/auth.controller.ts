@@ -110,6 +110,6 @@ export class AuthController {
 
   @Get('me')
   getCurrentUser(@CurrentUser() user: User): Promise<UserResponse> {
-    return this.authService.getCurrentUser(user.id);
+    return this.authService.getCurrentUser(user);
   }
 }

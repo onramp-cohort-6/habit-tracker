@@ -1,9 +1,15 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { User } from '@repo/db';
 import { OrganizationInvitesService } from './organization-invites.service';
 import { PrismaService } from '../database/prisma.service';
+import { AuthService } from '../auth/auth.service';
+import { SessionService } from '../auth/session.service';
 import { MAIL_JOBS, MAIL_QUEUE } from '../mail/mail.constants';
 import { hashToken } from '../common';
 
@@ -13,9 +19,22 @@ describe('OrganizationInvitesService', () => {
   const prisma = {
     organization: { findFirst: jest.fn() },
     user: { findUnique: jest.fn() },
-    organizationInvite: { create: jest.fn(), findMany: jest.fn() },
+    organizationMembership: {
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+    },
+    organizationInvite: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      updateMany: jest.fn(),
+    },
     withTenantContext: jest.fn(),
+    $transaction: jest.fn(),
   };
+  const authService = { getCurrentUser: jest.fn() };
+  const sessionService = { setActiveOrganization: jest.fn() };
   const mailQueue = { add: jest.fn() };
 
   const admin = {
@@ -45,11 +64,15 @@ describe('OrganizationInvitesService', () => {
     prisma.withTenantContext.mockImplementation(
       (_user: User, fn: (tx: typeof prisma) => unknown) => fn(prisma),
     );
+    prisma.$transaction.mockImplementation(
+      (fn: (tx: typeof prisma) => unknown) => fn(prisma),
+    );
     prisma.organization.findFirst.mockResolvedValue({
       name: 'TechCorp',
       status: 'ACTIVE',
     });
     prisma.user.findUnique.mockResolvedValue(null);
+    prisma.organizationMembership.findFirst.mockResolvedValue(null);
     prisma.organizationInvite.create.mockImplementation(
       ({ data }: { data: Record<string, unknown> }) =>
         Promise.resolve(storedInvite(data)),
@@ -59,6 +82,8 @@ describe('OrganizationInvitesService', () => {
       providers: [
         OrganizationInvitesService,
         { provide: PrismaService, useValue: prisma },
+        { provide: AuthService, useValue: authService },
+        { provide: SessionService, useValue: sessionService },
         { provide: getQueueToken(MAIL_QUEUE), useValue: mailQueue },
       ],
     }).compile();
@@ -139,8 +164,23 @@ describe('OrganizationInvitesService', () => {
       },
     );
 
-    it('rejects inviting an email that already has an account', async () => {
+    it('allows inviting an existing user who is not yet a member of this organization', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'someone' });
+      prisma.organizationMembership.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.create(admin, {
+          email: 'existing@example.com',
+          targetRole: 'MEMBER',
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it('rejects inviting an email that is already an active member of this organization', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'someone' });
+      prisma.organizationMembership.findFirst.mockResolvedValue({
+        id: 'membership-1',
+      });
 
       await expect(
         service.create(admin, {
@@ -148,6 +188,71 @@ describe('OrganizationInvitesService', () => {
           targetRole: 'MEMBER',
         }),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('accept', () => {
+    const member = {
+      ...admin,
+      id: 'member-1',
+      email: 'existing@example.com',
+      role: 'MEMBER',
+      organizationId: 'personal-org',
+    } as User;
+
+    it('creates an active membership and switches the active session', async () => {
+      const invite = storedInvite({
+        organizationId: 'org-2',
+        email: member.email,
+        targetRole: 'COACH',
+      });
+      prisma.organizationInvite.findUnique.mockResolvedValue({
+        ...invite,
+        organization: { status: 'ACTIVE' },
+      });
+      prisma.organizationMembership.findUnique.mockResolvedValue(null);
+      prisma.organizationInvite.updateMany.mockResolvedValue({ count: 1 });
+      const createdMembership = {
+        id: 'm-new',
+        organizationId: 'org-2',
+        role: 'COACH',
+        status: 'ACTIVE',
+        joinedAt: new Date(),
+        leftAt: null,
+        organization: {
+          id: 'org-2',
+          name: 'Org 2',
+          type: 'ORGANIZATION',
+          status: 'ACTIVE',
+        },
+      };
+      prisma.organizationMembership.upsert.mockResolvedValue(createdMembership);
+      authService.getCurrentUser.mockResolvedValue({
+        id: member.id,
+        organizationId: 'org-2',
+        role: 'COACH',
+      });
+
+      const result = await service.accept(member, 'sess-1', {
+        inviteToken: 'raw-token',
+      });
+
+      expect(result.membership.organizationId).toBe('org-2');
+      expect(sessionService.setActiveOrganization).toHaveBeenCalledWith(
+        'sess-1',
+        'org-2',
+      );
+    });
+
+    it('rejects an invite restricted to another email', async () => {
+      prisma.organizationInvite.findUnique.mockResolvedValue({
+        ...storedInvite({ email: 'other@example.com' }),
+        organization: { status: 'ACTIVE' },
+      });
+
+      await expect(
+        service.accept(member, 'sess-1', { inviteToken: 'raw-token' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 

@@ -2,7 +2,12 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { DevAccountResponse, UserResponse } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
 import { SessionService } from './session.service';
-import { toUserResponse, userOrganizationSelect } from './to-user-response';
+import {
+  sortMemberships,
+  toUserResponse,
+  userMembershipSelect,
+  userOrganizationSelect,
+} from './to-user-response';
 
 // Reserved demo domains (RFC 2606). Nobody can own a real inbox on them, so the
 // shortcut can never sign in as a real person, even when it is switched on.
@@ -71,9 +76,34 @@ export class DevLoginService {
     }
 
     const sessionId = await this.sessionService.createSession(user.id);
+    const activeMembership =
+      await this.sessionService.resolveDefaultActiveMembership(user);
+    const rawMemberships =
+      user.role === 'SUPER_ADMIN'
+        ? []
+        : await this.prisma.organizationMembership.findMany({
+            where: { userId: user.id, status: 'ACTIVE' },
+            select: userMembershipSelect,
+          });
+    const memberships = sortMemberships(rawMemberships);
+    const active = activeMembership
+      ? memberships.find(
+          (m) => m.organizationId === activeMembership.organizationId,
+        )
+      : undefined;
+
     this.logger.warn(`Dev quick sign-in used for user ${user.id}`);
 
-    return { sessionId, user: toUserResponse(user) };
+    return {
+      sessionId,
+      user: toUserResponse({
+        ...user,
+        role: active?.role ?? user.role,
+        organizationId: active?.organizationId ?? user.organizationId,
+        organization: active?.organization ?? user.organization,
+        memberships,
+      }),
+    };
   }
 
   private assertEnabled(): void {

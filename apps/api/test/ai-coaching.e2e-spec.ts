@@ -49,10 +49,19 @@ describe('AI coaching backbone (e2e)', () => {
         createdById: user.id,
       },
     });
-    return prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id: user.id },
       data: { organizationId: organization.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: organization.id,
+        role: user.role,
+        status: 'ACTIVE',
+      },
+    });
+    return updated;
   }
 
   async function cookie(user: User) {
@@ -188,6 +197,14 @@ describe('AI coaching backbone (e2e)', () => {
         isConfirmed: true,
         role: 'COACH',
         organizationId: a.organizationId,
+      },
+    });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: coach.id,
+        organizationId: a.organizationId!,
+        role: 'COACH',
+        status: 'ACTIVE',
       },
     });
     userIds.push(coach.id);

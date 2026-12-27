@@ -33,6 +33,12 @@ export function proxy(request: NextRequest) {
 
   // Redirect authenticated users away from public pages
   if (isPublicRoute(pathname) && isAuthenticated) {
+    const invite = request.nextUrl.searchParams.get('invite');
+    if (pathname === '/login' && invite) {
+      const target = new URL('/profile', request.url);
+      target.searchParams.set('invite', invite);
+      return NextResponse.redirect(target);
+    }
     return NextResponse.redirect(
       new URL(DEFAULT_AUTHENTICATED_ROUTE, request.url),
     );

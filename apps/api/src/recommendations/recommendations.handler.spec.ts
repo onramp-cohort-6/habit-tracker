@@ -59,7 +59,7 @@ class TestHandler extends RecommendationsHandler {
 
 describe('RecommendationsHandler', () => {
   const prisma = {
-    user: { findFirst: jest.fn(), updateMany: jest.fn() },
+    organizationMembership: { findFirst: jest.fn(), updateMany: jest.fn() },
     userProfile: { findFirst: jest.fn() },
     habit: { findMany: jest.fn() },
     lifeArea: { findMany: jest.fn() },
@@ -79,8 +79,12 @@ describe('RecommendationsHandler', () => {
     prisma.withTenantContext.mockImplementation(
       (_user: User, fn: (tx: typeof prisma) => unknown) => fn(prisma),
     );
-    prisma.user.findFirst.mockResolvedValue(user);
-    prisma.user.updateMany.mockResolvedValue({ count: 1 });
+    prisma.organizationMembership.findFirst.mockResolvedValue({
+      organizationId: user.organizationId,
+      role: user.role,
+      user,
+    });
+    prisma.organizationMembership.updateMany.mockResolvedValue({ count: 1 });
     prisma.userProfile.findFirst.mockResolvedValue(profile);
     prisma.aiRecommendation.findFirst.mockResolvedValue(null);
     prisma.habit.findMany.mockResolvedValue([{ title: 'Existing habit' }]);
@@ -210,7 +214,11 @@ describe('RecommendationsHandler', () => {
     await expect(handler.handle({ ...job, userId: null })).rejects.toThrow(
       'requires a userId',
     );
-    prisma.user.findFirst.mockResolvedValue({ ...user, role: 'COACH' });
+    prisma.organizationMembership.findFirst.mockResolvedValue({
+      organizationId: user.organizationId,
+      role: 'COACH',
+      user,
+    });
     await handler.handle(job);
     expect(provider.generateRecommendations).not.toHaveBeenCalled();
   });

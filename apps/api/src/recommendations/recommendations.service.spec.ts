@@ -52,7 +52,7 @@ class TestService extends RecommendationsService {
 
 describe('RecommendationsService', () => {
   const prisma = {
-    user: { updateMany: jest.fn() },
+    organizationMembership: { updateMany: jest.fn() },
     userProfile: { findFirst: jest.fn() },
     lifeArea: { findMany: jest.fn() },
     aiJob: { findFirst: jest.fn() },
@@ -73,7 +73,7 @@ describe('RecommendationsService', () => {
     prisma.withTenantContext.mockImplementation(
       (_user: User, fn: (tx: typeof prisma) => unknown) => fn(prisma),
     );
-    prisma.user.updateMany.mockResolvedValue({ count: 1 });
+    prisma.organizationMembership.updateMany.mockResolvedValue({ count: 1 });
     prisma.aiRecommendation.findFirst.mockResolvedValue({ ...row });
     prisma.aiRecommendation.updateMany.mockResolvedValue({ count: 1 });
     prisma.aiRecommendation.update.mockResolvedValue({

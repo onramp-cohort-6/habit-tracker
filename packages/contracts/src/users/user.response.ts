@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { userRoleSchema } from './user-role.schema';
 import { userOrganizationResponseSchema } from './user-organization.response';
+import { membershipResponseSchema } from '../memberships/membership.response';
 
 // Response from /auth/me endpoint
 export const userResponseSchema = z.object({
@@ -11,6 +12,7 @@ export const userResponseSchema = z.object({
   organizationId: z.uuid().nullable(),
   // null for SUPER_ADMIN users, who belong to no organization
   organization: userOrganizationResponseSchema.nullable(),
+  memberships: z.array(membershipResponseSchema),
   isConfirmed: z.boolean(),
   onboardingCompleted: z.boolean(),
   timezone: z.string(),

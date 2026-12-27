@@ -19,6 +19,7 @@ describe('RegistrationService', () => {
   const tx = {
     user: { create: jest.fn(), update: jest.fn() },
     organization: { create: jest.fn() },
+    organizationMembership: { create: jest.fn() },
     lifeArea: { createMany: jest.fn() },
     organizationInvite: { findUnique: jest.fn(), updateMany: jest.fn() },
   };
@@ -84,6 +85,14 @@ describe('RegistrationService', () => {
         where: { id: 'user-1' },
         data: { organizationId: 'org-1' },
       });
+      expect(tx.organizationMembership.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'user-1',
+          organizationId: 'org-1',
+          role: 'MEMBER',
+          status: 'ACTIVE',
+        },
+      });
       expect(firstWriteData(tx.lifeArea.createMany)).toHaveLength(4);
       expect(authService.requestMagicLink).toHaveBeenCalledWith(personal.email);
     });
@@ -141,6 +150,14 @@ describe('RegistrationService', () => {
           ...personal,
           role: 'COACH',
           organizationId: 'org-9',
+        },
+      });
+      expect(tx.organizationMembership.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'user-1',
+          organizationId: 'org-9',
+          role: 'COACH',
+          status: 'ACTIVE',
         },
       });
       expect(tx.organization.create).not.toHaveBeenCalled();

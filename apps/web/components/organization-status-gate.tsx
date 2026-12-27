@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Clock, ShieldAlert } from 'lucide-react';
 import type { OrganizationStatus } from '@repo/contracts';
 import { useAuth, useUser } from '@/hooks/use-auth';
+import { useMemberships } from '@/hooks/use-memberships';
+import { homeRouteFor } from '@/lib/navigation';
 import { Button } from '@/components/ui/button';
 import { CadenceLogo } from '@/components/brand/cadence-logo';
 
@@ -37,6 +39,7 @@ const STATUS_COPY: Record<
 export function OrganizationStatusGate({ children }: { children: ReactNode }) {
   const { user } = useUser();
   const { logout } = useAuth();
+  const { switchWorkspace } = useMemberships();
   const router = useRouter();
 
   const status = user?.organization?.status;
@@ -44,12 +47,23 @@ export function OrganizationStatusGate({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
+  const alternate = user.memberships.find(
+    (m) =>
+      m.organizationId !== user.organizationId &&
+      m.organization.status === 'ACTIVE',
+  );
   const copy = STATUS_COPY[status];
   const Icon = status === 'PENDING' ? Clock : ShieldAlert;
 
   const signOut = async () => {
     await logout();
     router.replace('/login');
+  };
+
+  const switchToAlternate = async () => {
+    if (!alternate) return;
+    const updated = await switchWorkspace(alternate.organizationId);
+    router.replace(homeRouteFor(updated.role));
   };
 
   return (
@@ -82,14 +96,28 @@ export function OrganizationStatusGate({ children }: { children: ReactNode }) {
           </span>
           . {copy.body}
         </p>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={signOut}
-          className="h-auto rounded-lg border-outline-variant px-4 py-2 text-label-lg text-on-surface hover:bg-surface-container-low"
-        >
-          Sign out
-        </Button>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {alternate && (
+            <Button
+              type="button"
+              onClick={() => void switchToAlternate()}
+              className="h-auto rounded-lg px-4 py-2 text-label-lg"
+            >
+              Switch to{' '}
+              {alternate.organization.type === 'PERSONAL'
+                ? 'Personal Workspace'
+                : alternate.organization.name}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={signOut}
+            className="h-auto rounded-lg border-outline-variant px-4 py-2 text-label-lg text-on-surface hover:bg-surface-container-low"
+          >
+            Sign out
+          </Button>
+        </div>
       </div>
     </div>
   );

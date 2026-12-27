@@ -34,16 +34,23 @@ export class WeeklyInsightsHandler {
     if (isoWeekStartOf(weekStartDate) !== weekStartDate)
       throw new Error('Expected an ISO Monday');
     const scope = { organizationId: job.organizationId, userId: job.userId };
-    const owner = await this.prisma.user.findFirst({
+    const membership = await this.prisma.organizationMembership.findFirst({
       where: {
-        id: scope.userId,
+        userId: scope.userId,
         organizationId: scope.organizationId,
         role: 'MEMBER',
-        onboardingCompleted: true,
+        status: 'ACTIVE',
         organization: { status: 'ACTIVE' },
+        user: { onboardingCompleted: true },
       },
+      include: { user: true },
     });
-    if (!owner) return;
+    if (!membership) return;
+    const owner = {
+      ...membership.user,
+      organizationId: membership.organizationId,
+      role: membership.role,
+    };
     const stored = await this.prisma.withTenantContext(owner, (tx) =>
       tx.aiWeeklyInsight.findFirst({
         where: { ...scope, weekStartDate: toUtcMidnight(weekStartDate) },
@@ -64,13 +71,14 @@ export class WeeklyInsightsHandler {
     // No transaction remains open while the model runs. The unique week key
     // arbitrates concurrent deliveries without replacing a committed snapshot.
     await this.prisma.withTenantContext(owner, async (tx) => {
-      const eligible = await tx.user.findFirst({
+      const eligible = await tx.organizationMembership.findFirst({
         where: {
-          id: scope.userId,
+          userId: scope.userId,
           organizationId: scope.organizationId,
           role: 'MEMBER',
-          onboardingCompleted: true,
+          status: 'ACTIVE',
           organization: { status: 'ACTIVE' },
+          user: { onboardingCompleted: true },
         },
         select: { id: true },
       });

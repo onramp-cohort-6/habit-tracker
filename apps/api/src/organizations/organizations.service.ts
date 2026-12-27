@@ -24,7 +24,7 @@ const organizationListSelect = {
   website: true,
   createdAt: true,
   createdBy: { select: userSummarySelect },
-  _count: { select: { users: true } },
+  _count: { select: { memberships: { where: { status: 'ACTIVE' } } } },
 } satisfies Prisma.OrganizationSelect;
 
 const organizationDetailSelect = {
@@ -59,7 +59,13 @@ export class OrganizationsService {
       this.prisma.organization.count({ where }),
     ]);
 
-    return { organizations, total };
+    return {
+      organizations: organizations.map(({ _count, ...org }) => ({
+        ...org,
+        _count: { users: _count.memberships },
+      })),
+      total,
+    };
   }
 
   /**
@@ -75,7 +81,8 @@ export class OrganizationsService {
       throw new NotFoundException(`Organization with ID ${id} not found`);
     }
 
-    return organization;
+    const { _count, ...rest } = organization;
+    return { ...rest, _count: { users: _count.memberships } };
   }
 
   /**

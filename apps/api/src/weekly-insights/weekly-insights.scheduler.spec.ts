@@ -7,7 +7,7 @@ import { AI_JOB_OPTIONS } from '../ai-coaching/ai-coaching.constants';
 describe('WeeklyInsightsScheduler', () => {
   const prisma = {
     organization: { findMany: jest.fn() },
-    user: { findMany: jest.fn() },
+    organizationMembership: { findMany: jest.fn() },
   };
   const insights = { enqueue: jest.fn() };
   const queue = { upsertJobScheduler: jest.fn() };
@@ -40,9 +40,14 @@ describe('WeeklyInsightsScheduler', () => {
       { id: 'org1' },
       { id: 'org2' },
     ]);
-    prisma.user.findMany.mockImplementation(
+    prisma.organizationMembership.findMany.mockImplementation(
       ({ where }: { where: { organizationId: string } }) =>
-        Promise.resolve([{ id: `member-${where.organizationId}` }]),
+        Promise.resolve([
+          {
+            id: `mem-${where.organizationId}`,
+            userId: `member-${where.organizationId}`,
+          },
+        ]),
     );
     await scheduler.enqueueMembers(new Date('2026-12-21T06:00:00Z'));
     expect(prisma.organization.findMany).toHaveBeenCalledWith(
@@ -52,15 +57,16 @@ describe('WeeklyInsightsScheduler', () => {
         take: 100,
       }),
     );
-    expect(prisma.user.findMany).toHaveBeenNthCalledWith(
+    expect(prisma.organizationMembership.findMany).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
         where: {
           organizationId: 'org1',
           role: 'MEMBER',
-          onboardingCompleted: true,
+          status: 'ACTIVE',
+          user: { onboardingCompleted: true },
         },
-        select: { id: true },
+        select: { id: true, userId: true },
       }),
     );
     expect(insights.enqueue.mock.calls).toEqual([
@@ -71,22 +77,26 @@ describe('WeeklyInsightsScheduler', () => {
 
   it('paginates members instead of silently truncating large organizations', async () => {
     prisma.organization.findMany.mockResolvedValue([{ id: 'org' }]);
-    prisma.user.findMany
+    prisma.organizationMembership.findMany
       .mockResolvedValueOnce(
-        Array.from({ length: 100 }, (_, index) => ({ id: `member-${index}` })),
+        Array.from({ length: 100 }, (_, index) => ({
+          id: `mem-${index}`,
+          userId: `member-${index}`,
+        })),
       )
-      .mockResolvedValueOnce([{ id: 'member-100' }]);
+      .mockResolvedValueOnce([{ id: 'mem-100', userId: 'member-100' }]);
     await scheduler.enqueueMembers(new Date('2026-12-21T06:00:00Z'));
     expect(insights.enqueue).toHaveBeenCalledTimes(101);
-    expect(prisma.user.findMany).toHaveBeenNthCalledWith(
+    expect(prisma.organizationMembership.findMany).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
         where: {
           organizationId: 'org',
           role: 'MEMBER',
-          onboardingCompleted: true,
+          status: 'ACTIVE',
+          user: { onboardingCompleted: true },
         },
-        cursor: { id: 'member-99' },
+        cursor: { id: 'mem-99' },
         skip: 1,
       }),
     );
@@ -94,7 +104,10 @@ describe('WeeklyInsightsScheduler', () => {
 
   it('continues after a member publication failure and fails the sweep so BullMQ retries it', async () => {
     prisma.organization.findMany.mockResolvedValue([{ id: 'org' }]);
-    prisma.user.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
+    prisma.organizationMembership.findMany.mockResolvedValue([
+      { id: 'ma', userId: 'a' },
+      { id: 'mb', userId: 'b' },
+    ]);
     insights.enqueue.mockRejectedValueOnce(new Error('Redis'));
     await expect(
       scheduler.enqueueMembers(new Date('2026-12-21T06:00:00Z')),

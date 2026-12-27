@@ -135,6 +135,21 @@ export async function seedOrganizations(prisma: PrismaClient) {
       where: { id: orgAdmin.id },
       data: { organizationId: createdOrg.id },
     });
+    await prisma.organizationMembership.upsert({
+      where: {
+        userId_organizationId: {
+          userId: orgAdmin.id,
+          organizationId: createdOrg.id,
+        },
+      },
+      update: { role: 'ORG_ADMIN', status: 'ACTIVE', leftAt: null },
+      create: {
+        userId: orgAdmin.id,
+        organizationId: createdOrg.id,
+        role: 'ORG_ADMIN',
+        status: 'ACTIVE',
+      },
+    });
 
     await createDefaultLifeAreas(prisma, createdOrg.id);
 
@@ -180,6 +195,21 @@ export async function seedPersonalOrganizations(prisma: PrismaClient) {
     await prisma.user.update({
       where: { id: user.id },
       data: { organizationId: organization.id },
+    });
+    await prisma.organizationMembership.upsert({
+      where: {
+        userId_organizationId: {
+          userId: user.id,
+          organizationId: organization.id,
+        },
+      },
+      update: { role: 'MEMBER', status: 'ACTIVE', leftAt: null },
+      create: {
+        userId: user.id,
+        organizationId: organization.id,
+        role: 'MEMBER',
+        status: 'ACTIVE',
+      },
     });
 
     await createDefaultLifeAreas(prisma, organization.id);

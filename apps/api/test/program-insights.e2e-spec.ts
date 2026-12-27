@@ -58,6 +58,16 @@ describe('AI Program Insights (e2e)', () => {
         organizationId,
       },
     });
+    if (organizationId) {
+      await prisma.organizationMembership.create({
+        data: {
+          userId: created.id,
+          organizationId,
+          role,
+          status: 'ACTIVE',
+        },
+      });
+    }
     userIds.push(created.id);
     return created;
   }
@@ -82,6 +92,14 @@ describe('AI Program Insights (e2e)', () => {
     await prisma.user.update({
       where: { id: admin.id },
       data: { organizationId: org.id },
+    });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: admin.id,
+        organizationId: org.id,
+        role: 'ORG_ADMIN',
+        status: 'ACTIVE',
+      },
     });
     await createDefaultLifeAreas(prisma, org.id);
     const health = await prisma.lifeArea.findFirstOrThrow({

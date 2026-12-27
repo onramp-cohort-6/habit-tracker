@@ -57,13 +57,14 @@ export class WeeklyInsightsScheduler implements OnApplicationBootstrap {
       for (const organization of organizations) {
         let memberCursor: string | undefined;
         do {
-          const members = await this.prisma.user.findMany({
+          const members = await this.prisma.organizationMembership.findMany({
             where: {
               organizationId: organization.id,
               role: 'MEMBER',
-              onboardingCompleted: true,
+              status: 'ACTIVE',
+              user: { onboardingCompleted: true },
             },
-            select: { id: true },
+            select: { id: true, userId: true },
             orderBy: { id: 'asc' },
             take: PAGE_SIZE,
             ...(memberCursor ? { cursor: { id: memberCursor }, skip: 1 } : {}),
@@ -72,13 +73,13 @@ export class WeeklyInsightsScheduler implements OnApplicationBootstrap {
             try {
               await this.insights.enqueue(
                 organization.id,
-                member.id,
+                member.userId,
                 weekStartDate,
               );
             } catch {
               failures++;
               this.logger.warn(
-                `Could not queue weekly insight for user ${member.id}`,
+                `Could not queue weekly insight for user ${member.userId}`,
               );
             }
           }

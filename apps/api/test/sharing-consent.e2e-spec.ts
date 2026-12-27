@@ -43,6 +43,14 @@ describe('Sharing consent (e2e)', () => {
       where: { id: user.id },
       data: { organizationId: org.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: org.id,
+        role: 'MEMBER',
+        status: 'ACTIVE',
+      },
+    });
     const sessionId = await sessions.createSession(user.id);
     return { userId: user.id, cookie: `${SESSION_COOKIE_NAME}=${sessionId}` };
   }

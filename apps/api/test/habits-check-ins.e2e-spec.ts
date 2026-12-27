@@ -45,6 +45,14 @@ describe('Habits, Check-ins, History & Member Dashboard (e2e)', () => {
       where: { id: user.id },
       data: { organizationId: org.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: org.id,
+        role: 'MEMBER',
+        status: 'ACTIVE',
+      },
+    });
     await createDefaultLifeAreas(prisma, org.id);
     const sessionId = await sessions.createSession(user.id);
     return {

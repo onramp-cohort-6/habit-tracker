@@ -6,6 +6,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { MailModule } from './mail/mail.module';
 import { OrganizationsModule } from './organizations/organizations.module';
+import { MembershipsModule } from './memberships/memberships.module';
 import { SharingConsentModule } from './sharing-consent/sharing-consent.module';
 import { HabitsModule } from './habits/habits.module';
 import { CheckInsModule } from './check-ins/check-ins.module';
@@ -31,6 +32,7 @@ import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
     AuthModule,
     MailModule,
     OrganizationsModule,
+    MembershipsModule,
     SharingConsentModule,
     HabitsModule,
     CheckInsModule,

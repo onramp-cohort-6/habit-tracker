@@ -4,21 +4,31 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Building2,
+  Check,
   ChevronsUpDown,
   LogOut,
+  Plus,
   Settings,
   UserRound,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import type { MembershipResponse, UserRole } from '@repo/contracts';
 import { CadenceLogo } from '@/components/brand/cadence-logo';
 import { useAuth, useUser } from '@/hooks/use-auth';
-import { APP_NAVIGATION, homeRouteFor, isRouteActive } from '@/lib/navigation';
+import { useMemberships } from '@/hooks/use-memberships';
+import {
+  APP_NAVIGATION,
+  canOpenRoute,
+  homeRouteFor,
+  isRouteActive,
+} from '@/lib/navigation';
 import { ApiError } from '@/lib/api';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -34,11 +44,25 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  SUPER_ADMIN: 'Platform Admin',
+  ORG_ADMIN: 'Admin',
+  COACH: 'Coach',
+  MEMBER: 'Member',
+};
+
+function workspaceName(membership: MembershipResponse): string {
+  return membership.organization.type === 'PERSONAL'
+    ? 'Personal Workspace'
+    : membership.organization.name;
+}
+
 export function AppSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useUser();
   const { logout } = useAuth();
+  const { switchWorkspace } = useMemberships();
   const { isMobile, setOpenMobile } = useSidebar();
   const navItems = APP_NAVIGATION.filter(
     (item) => user && item.roles.includes(user.role),
@@ -57,6 +81,24 @@ export function AppSidebar() {
     .join('')
     .toUpperCase();
   const closeMobile = () => setOpenMobile(false);
+
+  async function selectWorkspace(membership: MembershipResponse) {
+    if (membership.organizationId === user?.organizationId) return;
+    try {
+      const updated = await switchWorkspace(membership.organizationId);
+      closeMobile();
+      toast.success(`Switched to ${workspaceName(membership)}`);
+      if (!canOpenRoute(updated.role, pathname)) {
+        router.replace(homeRouteFor(updated.role));
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Could not switch workspace. Please try again.',
+      );
+    }
+  }
 
   async function signOut() {
     try {
@@ -87,12 +129,94 @@ export function AppSidebar() {
             Cadence
           </span>
         </Link>
-        <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-          <Building2 className="size-4 shrink-0" aria-hidden />
-          <span className="truncate" title={workspace}>
-            {workspace ?? 'Loading workspace…'}
-          </span>
-        </div>
+
+        {user?.role === 'SUPER_ADMIN' ? (
+          <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+            <Building2 className="size-4 shrink-0" aria-hidden />
+            <span className="truncate" title={workspace}>
+              {workspace}
+            </span>
+          </div>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="Switch workspace"
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-2 text-left text-xs transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary group-data-[collapsible=icon]:hidden"
+              >
+                <Building2
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span
+                    className="truncate font-medium text-foreground"
+                    title={workspace}
+                  >
+                    {workspace ?? 'Loading workspace…'}
+                  </span>
+                  {user && (
+                    <span className="truncate text-[11px] text-muted-foreground">
+                      {ROLE_LABELS[user.role]}
+                    </span>
+                  )}
+                </span>
+                <ChevronsUpDown
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              side={isMobile ? 'bottom' : 'right'}
+              align="start"
+              className="w-64"
+            >
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                Your workspaces
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {user?.memberships.map((membership) => {
+                const isActive =
+                  membership.organizationId === user.organizationId;
+                return (
+                  <DropdownMenuItem
+                    key={membership.id}
+                    onClick={() => void selectWorkspace(membership)}
+                    className="flex items-center gap-2"
+                  >
+                    <Building2
+                      className="size-4 shrink-0 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-sm font-medium">
+                        {workspaceName(membership)}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {ROLE_LABELS[membership.role]}
+                      </span>
+                    </span>
+                    {isActive && (
+                      <Check
+                        className="size-4 shrink-0 text-primary"
+                        aria-hidden
+                      />
+                    )}
+                  </DropdownMenuItem>
+                );
+              })}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href="/profile#organizations" onClick={closeMobile}>
+                  <Plus aria-hidden />
+                  Manage &amp; join organizations
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </SidebarHeader>
 
       <SidebarContent>

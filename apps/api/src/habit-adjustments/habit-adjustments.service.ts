@@ -228,6 +228,7 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
       where: {
         isArchived: false,
         organization: { status: 'ACTIVE' },
+        membership: { status: 'ACTIVE' },
       },
       select: {
         id: true,
@@ -332,15 +333,19 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           createdAt: true,
         },
       });
-      const owner = await tx.user.findFirst({
-        where: { id: userId, organizationId: job.organizationId },
-        select: { timezone: true },
+      const membership = await tx.organizationMembership.findFirst({
+        where: {
+          userId,
+          organizationId: job.organizationId,
+          status: 'ACTIVE',
+        },
+        select: { user: { select: { timezone: true } } },
       });
-      if (!habit || !owner) {
+      if (!habit || !membership) {
         return null;
       }
 
-      const timezone = owner.timezone || 'UTC';
+      const timezone = membership.user.timezone || 'UTC';
       const today = localDateFor(now, timezone);
       const profile = await tx.userProfile.findFirst({
         where: { userId, organizationId: job.organizationId },

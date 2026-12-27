@@ -45,6 +45,14 @@ describe('Life areas (e2e)', () => {
         organizationId,
       },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId,
+        role,
+        status: 'ACTIVE',
+      },
+    });
     userIds.push(user.id);
     return `${SESSION_COOKIE_NAME}=${await sessions.createSession(user.id)}`;
   }
@@ -77,6 +85,14 @@ describe('Life areas (e2e)', () => {
       },
     });
     organizationId = organization.id;
+    await prisma.organizationMembership.create({
+      data: {
+        userId: owner.id,
+        organizationId,
+        role: 'ORG_ADMIN',
+        status: 'ACTIVE',
+      },
+    });
     userIds.push(owner.id);
     await createDefaultLifeAreas(prisma, organizationId);
     alice = await signedIn('MEMBER', 'alice');

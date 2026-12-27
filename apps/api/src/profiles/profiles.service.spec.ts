@@ -67,16 +67,20 @@ const job: AiJob = {
 
 describe('ProfilesService', () => {
   const tx = {
-    user: {
-      findFirst: jest.fn<Promise<User | null>, [Prisma.UserFindFirstArgs]>(),
-      findFirstOrThrow: jest.fn<
-        Promise<User>,
-        [Prisma.UserFindFirstOrThrowArgs]
-      >(),
+    organizationMembership: {
+      findFirst: jest.fn(),
       updateMany: jest.fn<
         Promise<{ count: number }>,
-        [Prisma.UserUpdateManyArgs]
+        [Prisma.OrganizationMembershipUpdateManyArgs]
       >(),
+    },
+    user: {
+      findUnique: jest.fn<Promise<User | null>, [Prisma.UserFindUniqueArgs]>(),
+      findUniqueOrThrow: jest.fn<
+        Promise<User>,
+        [Prisma.UserFindUniqueOrThrowArgs]
+      >(),
+      update: jest.fn<Promise<User>, [Prisma.UserUpdateArgs]>(),
     },
     userProfile: {
       findFirst: jest.fn<
@@ -112,9 +116,11 @@ describe('ProfilesService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    tx.user.findFirst.mockResolvedValue(user);
-    tx.user.findFirstOrThrow.mockResolvedValue(user);
-    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.organizationMembership.findFirst.mockResolvedValue({ id: 'mem-1' });
+    tx.organizationMembership.updateMany.mockResolvedValue({ count: 1 });
+    tx.user.findUnique.mockResolvedValue(user);
+    tx.user.findUniqueOrThrow.mockResolvedValue(user);
+    tx.user.update.mockResolvedValue(user);
     tx.userProfile.findFirst.mockResolvedValue(profile);
     tx.userProfile.upsert.mockResolvedValue(profile);
     tx.aiJob.findFirst.mockResolvedValue(null);
@@ -136,8 +142,12 @@ describe('ProfilesService', () => {
     expect(tx.userProfile.findFirst).toHaveBeenCalledWith({
       where: { organizationId: ORG, userId: ID },
     });
-    expect(tx.user.findFirst).toHaveBeenCalledWith({
-      where: { organizationId: ORG, id: ID },
+    expect(tx.organizationMembership.findFirst).toHaveBeenCalledWith({
+      where: { organizationId: ORG, userId: ID, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    expect(tx.user.findUnique).toHaveBeenCalledWith({
+      where: { id: ID },
     });
   });
 
@@ -169,7 +179,7 @@ describe('ProfilesService', () => {
         ORG,
         ID,
         { triggerHash: hash },
-        `${ID}-${hash}`,
+        `rec-${ORG}-${ID}-${hash}`,
         db,
       );
       expect(jobs.enqueue).toHaveBeenCalledWith(
@@ -177,7 +187,7 @@ describe('ProfilesService', () => {
         ORG,
         ID,
         { triggerHash: hash },
-        `${ID}-${hash}`,
+        `rec-${ORG}-${ID}-${hash}`,
       );
       expect(tx.userProfile.upsert.mock.lastCall![0].where).toEqual({
         userId_organizationId: { organizationId: ORG, userId: ID },
@@ -218,7 +228,7 @@ describe('ProfilesService', () => {
   });
 
   it('completes onboarding and requests a refresh even for unchanged triggers', async () => {
-    tx.user.findFirstOrThrow.mockResolvedValue({
+    tx.user.findUniqueOrThrow.mockResolvedValue({
       ...user,
       timezone: 'Asia/Beirut',
       onboardingCompleted: true,
@@ -235,8 +245,13 @@ describe('ProfilesService', () => {
       refreshQueued: true,
       profile: { timezone: 'Asia/Beirut', onboardingCompleted: true },
     });
-    expect(tx.user.updateMany.mock.lastCall![0]).toMatchObject({
-      where: { id: ID, organizationId: ORG },
+    expect(
+      tx.organizationMembership.updateMany.mock.lastCall![0],
+    ).toMatchObject({
+      where: { userId: ID, organizationId: ORG, status: 'ACTIVE' },
+    });
+    expect(tx.user.update.mock.lastCall![0]).toMatchObject({
+      where: { id: ID },
       data: { timezone: 'Asia/Beirut', onboardingCompleted: true },
     });
     expect(jobs.reserve).toHaveBeenCalledTimes(1);
@@ -283,7 +298,7 @@ describe('ProfilesService', () => {
       service.update({ ...user, organizationId: null }, { bio: 'Updated' }),
     ).rejects.toThrow(ForbiddenException);
     expect(prisma.withTenantContext).not.toHaveBeenCalled();
-    tx.user.updateMany.mockResolvedValue({ count: 0 });
+    tx.organizationMembership.updateMany.mockResolvedValue({ count: 0 });
     await expect(service.update(user, { bio: 'Updated' })).rejects.toThrow(
       NotFoundException,
     );

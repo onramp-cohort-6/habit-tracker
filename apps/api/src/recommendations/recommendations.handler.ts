@@ -71,11 +71,21 @@ export class RecommendationsHandler {
     if (!job.userId) throw new Error('RECOMMENDATIONS job requires a userId');
     const { triggerHash } = recommendationJobPayloadSchema.parse(job.payload);
     const scope = { organizationId: job.organizationId, userId: job.userId };
-    const owner = await this.prisma.user.findFirst({
-      where: { id: scope.userId, organizationId: scope.organizationId },
+    const membership = await this.prisma.organizationMembership.findFirst({
+      where: {
+        userId: scope.userId,
+        organizationId: scope.organizationId,
+        status: 'ACTIVE',
+      },
+      include: { user: true },
     });
     // Coaches/admins do not own habits (Docs/02); Y4 can still save their profiles.
-    if (!owner || owner.role !== 'MEMBER') return;
+    if (!membership || membership.role !== 'MEMBER') return;
+    const owner = {
+      ...membership.user,
+      organizationId: membership.organizationId,
+      role: membership.role,
+    };
     const now = this.now();
     const snapshot = await this.prisma.withTenantContext(owner, async (tx) => {
       const profile = await tx.userProfile.findFirst({ where: scope });
@@ -102,8 +112,12 @@ export class RecommendationsHandler {
 
     await this.prisma.withTenantContext(owner, async (tx) => {
       // Match the profile-save lock: stale generations cannot commit across a profile change.
-      const locked = await tx.user.updateMany({
-        where: { id: scope.userId, organizationId: scope.organizationId },
+      const locked = await tx.organizationMembership.updateMany({
+        where: {
+          userId: scope.userId,
+          organizationId: scope.organizationId,
+          status: 'ACTIVE',
+        },
         data: { updatedAt: this.now() },
       });
       if (!locked.count) return;

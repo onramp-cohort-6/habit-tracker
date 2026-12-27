@@ -53,6 +53,16 @@ describe('AI recommendations (e2e)', () => {
         organizationId,
       },
     });
+    if (organizationId) {
+      await prisma.organizationMembership.create({
+        data: {
+          userId: user.id,
+          organizationId,
+          role,
+          status: 'ACTIVE',
+        },
+      });
+    }
     userIds.push(user.id);
     return user;
   }
@@ -68,10 +78,19 @@ describe('AI recommendations (e2e)', () => {
       },
     });
     await createDefaultLifeAreas(prisma, organization.id);
-    return prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id: user.id, organizationId: null },
       data: { organizationId: organization.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: organization.id,
+        role: user.role,
+        status: 'ACTIVE',
+      },
+    });
+    return updated;
   }
   async function cookie(user: User) {
     return `cadence_session=${await sessions.createSession(user.id)}`;

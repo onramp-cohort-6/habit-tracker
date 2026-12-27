@@ -42,6 +42,16 @@ describe('Organization invites (e2e)', () => {
         organizationId,
       },
     });
+    if (organizationId) {
+      await prisma.organizationMembership.create({
+        data: {
+          userId: user.id,
+          organizationId,
+          role,
+          status: 'ACTIVE',
+        },
+      });
+    }
     cookie[label] =
       `${SESSION_COOKIE_NAME}=${await sessions.createSession(user.id)}`;
     return user.id;
@@ -63,6 +73,14 @@ describe('Organization invites (e2e)', () => {
     await prisma.user.update({
       where: { id: adminId },
       data: { organizationId: org.id },
+    });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: adminId,
+        organizationId: org.id,
+        role: 'ORG_ADMIN',
+        status: 'ACTIVE',
+      },
     });
     return org.id;
   }

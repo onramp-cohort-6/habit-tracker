@@ -39,6 +39,14 @@ describe('Tenant isolation (e2e)', () => {
       where: { id: owner.id },
       data: { organizationId: org.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: owner.id,
+        organizationId: org.id,
+        role: 'ORG_ADMIN',
+        status: 'ACTIVE',
+      },
+    });
     await createDefaultLifeAreas(prisma, org.id);
     return { id: org.id, admin };
   }
@@ -58,6 +66,16 @@ describe('Tenant isolation (e2e)', () => {
         organizationId,
       },
     });
+    if (organizationId) {
+      await prisma.organizationMembership.create({
+        data: {
+          userId: created.id,
+          organizationId,
+          role,
+          status: 'ACTIVE',
+        },
+      });
+    }
     userIds.push(created.id);
     return created;
   }

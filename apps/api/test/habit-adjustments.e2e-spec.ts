@@ -68,6 +68,14 @@ describe('AI Habit Adjustments (e2e)', () => {
       where: { id: user.id },
       data: { organizationId: org.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: org.id,
+        role,
+        status: 'ACTIVE',
+      },
+    });
     await createDefaultLifeAreas(prisma, org.id);
     const learningArea = await prisma.lifeArea.findFirstOrThrow({
       where: { organizationId: org.id, userId: null, key: 'learning' },

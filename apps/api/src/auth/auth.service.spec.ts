@@ -9,14 +9,22 @@ import { MAIL_QUEUE } from '../mail/mail.constants';
 describe('AuthService', () => {
   let service: AuthService;
   const prisma = {
-    user: { findUnique: jest.fn(), update: jest.fn() },
+    user: {
+      findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+      update: jest.fn(),
+    },
+    organizationMembership: { findMany: jest.fn() },
     magicLink: {
       findUnique: jest.fn(),
       updateMany: jest.fn(),
       create: jest.fn(),
     },
   };
-  const sessionService = { createSession: jest.fn() };
+  const sessionService = {
+    createSession: jest.fn(),
+    resolveDefaultActiveMembership: jest.fn(),
+  };
   const mailQueue = { add: jest.fn() };
 
   const user = {
@@ -74,11 +82,23 @@ describe('AuthService', () => {
     it('creates a session for a valid link', async () => {
       prisma.magicLink.findUnique.mockResolvedValue(magicLink);
       prisma.magicLink.updateMany.mockResolvedValue({ count: 1 });
+      prisma.user.findUniqueOrThrow.mockResolvedValue({
+        ...user,
+        organization: null,
+      });
+      prisma.organizationMembership.findMany.mockResolvedValue([]);
       sessionService.createSession.mockResolvedValue('session-1');
+      sessionService.resolveDefaultActiveMembership.mockResolvedValue(null);
 
       await expect(service.verifyMagicLink('token')).resolves.toEqual({
         sessionId: 'session-1',
-        user,
+        user: {
+          ...user,
+          organization: null,
+          memberships: [],
+          onboardingCompleted: undefined,
+          timezone: undefined,
+        },
       });
     });
 

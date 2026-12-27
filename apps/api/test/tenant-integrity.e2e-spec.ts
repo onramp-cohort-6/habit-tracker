@@ -37,6 +37,14 @@ describe('Tenant integrity (e2e)', () => {
       where: { id: user.id },
       data: { organizationId: org.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: org.id,
+        role: 'MEMBER',
+        status: 'ACTIVE',
+      },
+    });
     await createDefaultLifeAreas(prisma, org.id);
     const lifeArea = await prisma.lifeArea.findFirstOrThrow({
       where: { organizationId: org.id, key: 'health' },
@@ -52,6 +60,14 @@ describe('Tenant integrity (e2e)', () => {
         email: `e2e-tenant-${label}-${runId}@example.com`,
         isConfirmed: true,
         organizationId,
+      },
+    });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId,
+        role: 'MEMBER',
+        status: 'ACTIVE',
       },
     });
     userIds.push(user.id);

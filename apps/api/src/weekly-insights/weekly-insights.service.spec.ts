@@ -15,7 +15,7 @@ describe('WeeklyInsightsService', () => {
     onboardingCompleted: true,
   } as User;
   const prisma = {
-    user: { updateMany: jest.fn() },
+    organizationMembership: { updateMany: jest.fn() },
     aiWeeklyInsight: { findFirst: jest.fn() },
     aiJob: { findFirst: jest.fn() },
     withTenantContext: jest.fn(),
@@ -57,8 +57,8 @@ describe('WeeklyInsightsService', () => {
     const failed = { ...job, status: 'FAILED' };
     prisma.aiJob.findFirst.mockResolvedValue(failed);
     await service.refresh(caller);
-    expect(prisma.user.updateMany).toHaveBeenCalledWith({
-      where: { id: 'user', organizationId: 'org' },
+    expect(prisma.organizationMembership.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'user', organizationId: 'org', status: 'ACTIVE' },
       data: { updatedAt: new Date('2026-12-20T22:00:00Z') },
     });
     expect(jobs.resetFailed).toHaveBeenCalledWith(failed, prisma);

@@ -11,8 +11,15 @@ describe('WeeklyInsightsHandler', () => {
     organizationId: 'org',
     timezone: 'Pacific/Honolulu',
   };
+  const membership = {
+    organizationId: 'org',
+    role: 'MEMBER' as const,
+    user: owner,
+  };
   const prisma = {
-    user: { findFirst: jest.fn<Promise<typeof owner | null>, [unknown]>() },
+    organizationMembership: {
+      findFirst: jest.fn<Promise<typeof membership | null>, [unknown]>(),
+    },
     aiWeeklyInsight: {
       findFirst: jest.fn(),
       createMany: jest.fn<Promise<{ count: number }>, [unknown]>(),
@@ -43,7 +50,7 @@ describe('WeeklyInsightsHandler', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
-    prisma.user.findFirst.mockResolvedValue(owner);
+    prisma.organizationMembership.findFirst.mockResolvedValue(membership);
     prisma.aiWeeklyInsight.findFirst.mockResolvedValue(null);
     prisma.lifeArea.findFirst.mockResolvedValue({ id: 'area' });
     prisma.withTenantContext.mockImplementation(
@@ -78,7 +85,7 @@ describe('WeeklyInsightsHandler', () => {
     );
     await handler.handle(job);
     expect(dashboard.getMemberAnalytics).toHaveBeenCalledWith(
-      owner,
+      { ...owner, organizationId: 'org', role: 'MEMBER' },
       '2026-12-20',
     );
     expect(prisma.aiWeeklyInsight.createMany.mock.lastCall?.[0]).toMatchObject({
@@ -124,16 +131,19 @@ describe('WeeklyInsightsHandler', () => {
   });
 
   it('does not generate for an ineligible owner', async () => {
-    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.organizationMembership.findFirst.mockResolvedValue(null);
     await handler.handle(job);
     expect(dashboard.getMemberAnalytics).not.toHaveBeenCalled();
-    expect(prisma.user.findFirst.mock.lastCall?.[0]).toMatchObject({
+    expect(
+      prisma.organizationMembership.findFirst.mock.lastCall?.[0],
+    ).toMatchObject({
       where: {
-        id: 'user',
+        userId: 'user',
         organizationId: 'org',
         role: 'MEMBER',
-        onboardingCompleted: true,
+        status: 'ACTIVE',
         organization: { status: 'ACTIVE' },
+        user: { onboardingCompleted: true },
       },
     });
   });

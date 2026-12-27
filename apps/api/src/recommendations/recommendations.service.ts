@@ -120,8 +120,8 @@ export class RecommendationsService {
     const reservation = await this.prisma.withTenantContext(
       caller,
       async (tx) => {
-        const locked = await tx.user.updateMany({
-          where: { id: caller.id, organizationId },
+        const locked = await tx.organizationMembership.updateMany({
+          where: { userId: caller.id, organizationId, status: 'ACTIVE' },
           data: { updatedAt: now },
         });
         if (!locked.count)
@@ -181,8 +181,12 @@ export class RecommendationsService {
       userId: caller.id,
     };
     return this.prisma.withTenantContext(caller, async (tx) => {
-      await tx.user.updateMany({
-        where: { id: caller.id, organizationId: scope.organizationId },
+      await tx.organizationMembership.updateMany({
+        where: {
+          userId: caller.id,
+          organizationId: scope.organizationId,
+          status: 'ACTIVE',
+        },
         data: { updatedAt: this.now() },
       });
       const existing = await tx.aiRecommendation.findFirst({
@@ -225,8 +229,12 @@ export class RecommendationsService {
       userId: caller.id,
     };
     return this.prisma.withTenantContext(caller, async (tx) => {
-      await tx.user.updateMany({
-        where: { id: caller.id, organizationId: scope.organizationId },
+      await tx.organizationMembership.updateMany({
+        where: {
+          userId: caller.id,
+          organizationId: scope.organizationId,
+          status: 'ACTIVE',
+        },
         data: { updatedAt: this.now() },
       });
       const existing = await tx.aiRecommendation.findFirst({

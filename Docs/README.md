@@ -13,6 +13,7 @@ System architecture and technical design for **Cadence**, a multi-tenant, AI-coa
 | 5   | [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md)       | Ollama-ready TypeScript `AiCoachProvider` abstraction, BullMQ (`ai-coaching` queue) + `AiJob` tracking, Zod v4 JSON Schema structured outputs, and trigger/lifecycle rules for all 5 AI features |
 | 6   | [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md)   | `bootcamp-starter` Turborepo monorepo layout, conventions, CI quality gates, Jest + Supertest + Playwright testing strategy, and key risks & mitigations                                         |
 | 7   | [07-ui-stitch-prompts.md](./07-ui-stitch-prompts.md)                 | Google Stitch UI design prompts branded for **Cadence** with passwordless Magic-Link auth                                                                                                        |
+| 8   | [08-multi-org-decisions.md](./08-multi-org-decisions.md)             | Confirmed OHT-44 (J9) product, privacy, offboarding, RLS, and rollout decisions for multi-org membership, coach rosters, goals, and J11 Coach Co-Pilot features                                  |
 
 To present the app, follow the [5-minute demo script](./demo-script.md).
 

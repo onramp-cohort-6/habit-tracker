@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { FormProvider, useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CoachVisibilityCard } from './coach-visibility-card';
+import { OrganizationsCard } from './organizations-card';
 import {
   AboutFields,
   GoalFields,
@@ -82,7 +83,7 @@ export function ProfileEditor({
         }
       />
       <ProfileForm
-        key={user.id}
+        key={`${user.id}-${user.organizationId ?? 'none'}`}
         profile={profile}
         onboarding={onboarding}
         onSave={onboarding ? completeOnboarding : updateProfile}
@@ -93,6 +94,11 @@ export function ProfileEditor({
       {!onboarding &&
         user.role === 'MEMBER' &&
         user.organization?.type === 'ORGANIZATION' && <CoachVisibilityCard />}
+      {!onboarding && user.role !== 'SUPER_ADMIN' && (
+        <Suspense>
+          <OrganizationsCard />
+        </Suspense>
+      )}
     </div>
   );
 }

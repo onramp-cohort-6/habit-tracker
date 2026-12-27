@@ -86,7 +86,7 @@ describe('HabitAdjustmentsService', () => {
     habitCheckIn: {
       findMany: jest.fn(),
     },
-    user: {
+    organizationMembership: {
       findFirst: jest.fn(),
     },
     userProfile: {
@@ -246,7 +246,9 @@ describe('HabitAdjustmentsService', () => {
       prisma.habit.findFirst
         .mockResolvedValueOnce(baseHabit)
         .mockResolvedValueOnce({ id: habitId });
-      prisma.user.findFirst.mockResolvedValue({ timezone: 'UTC' });
+      prisma.organizationMembership.findFirst.mockResolvedValue({
+        user: { timezone: 'UTC' },
+      });
       prisma.userProfile.findFirst.mockResolvedValue({
         stressLevel: 7,
         sleepHours: new Prisma.Decimal('5.5'),
@@ -308,7 +310,9 @@ describe('HabitAdjustmentsService', () => {
 
     it('skips silently when a blocking PENDING adjustment already exists', async () => {
       prisma.habit.findFirst.mockResolvedValue(baseHabit);
-      prisma.user.findFirst.mockResolvedValue({ timezone: 'UTC' });
+      prisma.organizationMembership.findFirst.mockResolvedValue({
+        user: { timezone: 'UTC' },
+      });
       prisma.userProfile.findFirst.mockResolvedValue(null);
       prisma.aiHabitAdjustment.findMany.mockResolvedValue([
         { status: 'PENDING', cooldownUntil: null },
@@ -323,7 +327,9 @@ describe('HabitAdjustmentsService', () => {
 
     it('propagates provider errors so BullMQ retries the job', async () => {
       prisma.habit.findFirst.mockResolvedValue(baseHabit);
-      prisma.user.findFirst.mockResolvedValue({ timezone: 'UTC' });
+      prisma.organizationMembership.findFirst.mockResolvedValue({
+        user: { timezone: 'UTC' },
+      });
       prisma.userProfile.findFirst.mockResolvedValue(null);
       prisma.aiHabitAdjustment.findMany.mockResolvedValue([]);
       prisma.habitCheckIn.findMany.mockResolvedValue([]);

@@ -100,13 +100,28 @@ export async function seedMembers(prisma: PrismaClient) {
       where: { createdBy: { email: adminEmail } },
     });
 
-    await prisma.user.upsert({
+    const seeded = await prisma.user.upsert({
       where: { email: member.email },
       update: {},
       create: {
         ...member,
         isConfirmed: true,
         organizationId: organization.id,
+      },
+    });
+    await prisma.organizationMembership.upsert({
+      where: {
+        userId_organizationId: {
+          userId: seeded.id,
+          organizationId: organization.id,
+        },
+      },
+      update: {},
+      create: {
+        userId: seeded.id,
+        organizationId: organization.id,
+        role: member.role,
+        status: 'ACTIVE',
       },
     });
   }

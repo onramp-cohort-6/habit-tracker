@@ -229,7 +229,7 @@ async function seedPerson(
     });
   }
   await prisma.userProfile.upsert({
-    where: { userId: user.id },
+    where: { userId_organizationId: scope },
     update: {},
     create: {
       ...scope,
@@ -314,6 +314,19 @@ export async function seedTechCorpProgram(prisma: PrismaClient) {
       role: 'MEMBER' as const,
       isConfirmed: true,
       organizationId: organization.id,
+    })),
+    skipDuplicates: true,
+  });
+  const seededMembers = await prisma.user.findMany({
+    where: { email: { in: members.map((m) => m.email) } },
+    select: { id: true },
+  });
+  await prisma.organizationMembership.createMany({
+    data: seededMembers.map((m) => ({
+      userId: m.id,
+      organizationId: organization.id,
+      role: 'MEMBER' as const,
+      status: 'ACTIVE' as const,
     })),
     skipDuplicates: true,
   });

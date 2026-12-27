@@ -82,29 +82,25 @@ Application-layer `organizationId` filtering (Layer 1) is in place, but PostgreS
 
 ---
 
-## 6. Suggested Product, UX & Architecture Decisions (Confirm Before Implementing)
+## 6. Product, UX & Architecture Decisions
 
-> **Implementation rule**: The items below are **suggestions**, not locked requirements. Before implementing any of these areas, confirm each relevant decision below with the user first.
+> **Status (2026-12-27)**: The decisions below have been confirmed for Epic `OHT-33` (`J9 / OHT-44`, `J10 / OHT-48`, `J11 / OHT-51`). See [08-multi-org-decisions.md](./08-multi-org-decisions.md) for the locked answers and rollout order.
 
 ### Business Flow & Product
 
-- [ ] **Two-tier privacy model (Assigned vs. Personal)**: Treat coach-assigned goals and their required habits (`organizationId` + `coachId`) as inherently visible to the assigning coach upon enrollment, while keeping personal goals/habits private by default unless the member grants per-coach `SharingConsent`. Keep `ORG_ADMIN` limited to org operations and `k >= 5` anonymised org aggregates.
-- [ ] **Reusable Goal Templates / Coaching Plans**: Allow coaches to author reusable goal + habit templates once and assign/clone them to individual members or cohorts, then customize per member.
-- [ ] **Membership & offboarding lifecycle rules**: Decide what happens when a member leaves an organization or changes coaches (e.g., archive coach-assigned habits with an option for the member to keep a personal copy, revoke live coach access immediately, and define whether coaches keep read-only historical metrics up to the departure date).
-- [ ] **AI as a Coach Co-Pilot**: Allow coaches to generate draft habits for a goal via the existing BullMQ + Ollama pipeline and edit before assigning; when [adjustment-evaluator.ts](../apps/api/src/habit-adjustments/adjustment-evaluator.ts) flags a struggling coach-assigned habit, route the adjustment to the coach for approval rather than altering the coach's prescribed plan directly.
+- [x] **Two-tier privacy model (Assigned vs. Personal)**: Treat coach-assigned goals and their required habits (`organizationId` + `coachId`) as inherently visible to the assigning coach upon enrollment, while keeping personal goals/habits private by default unless the member grants per-coach `SharingConsent` (`NONE`, `SUMMARY_ONLY`, `FULL_HABITS`). Keep `ORG_ADMIN` limited to org operations and `k >= 5` anonymised org aggregates.
+- [x] **Reusable Goal Templates / Coaching Plans**: Approved for J11 (`OHT-51`) — allow coaches to author reusable goal + habit templates once and assign/clone them to individual members or cohorts, then customize per member.
+- [x] **Membership & offboarding lifecycle rules**: When a member leaves an organization or changes coaches, archive coach-assigned habits immediately (with an option for the member to keep a personal copy), revoke live coach access immediately, and let the coach keep read-only historical metrics up to the departure/unassignment date.
+- [x] **AI as a Coach Co-Pilot**: Approved for J11 (`OHT-51`) — allow coaches to generate draft habits for a goal via the existing BullMQ + Ollama pipeline and edit before assigning; when [adjustment-evaluator.ts](../apps/api/src/habit-adjustments/adjustment-evaluator.ts) flags a struggling coach-assigned habit, route the adjustment to the coach for approval rather than altering the coach's prescribed plan directly.
 
 ### Design & UX
 
-- [ ] **Unified cross-org `/today` checklist**: Show all of a member's daily habits across personal and multiple organizations in one `/today` view with source badges and filter pills (`All`, `Personal`, `Org · Coach`), rather than forcing workspace switching to complete morning check-ins; reserve the workspace switcher for org-scoped pages (Coach Console, Org Admin, per-org Privacy).
-- [ ] **3-way split for Profile, Goals, and Habits**: Separate `/profile` (identity, wellbeing context, connected orgs, and per-coach privacy controls), `/goals` (goal cards with progress rolled up from linked habits, grouped by Personal vs. Coach-Assigned), and `/habits` (active/archived habits showing Life Area, Goal, and Coach/source badges).
-- [ ] **Triage-first Coach Console**: Add a "Needs Attention" queue on `/coach` highlighting roster members with missed streaks or `< 40%` adherence on coach-assigned goals, linking into a Member Detail view for goal/habit authoring and tracking.
+- [x] **Unified cross-org `/today` checklist**: Show all of a member's daily habits across personal and multiple organizations in one `/today` view with source badges and filter pills (`All`, `Personal`, `Org · Coach`), rather than forcing workspace switching to complete morning check-ins; reserve the workspace switcher for org-scoped pages (Coach Console, Org Admin, per-org Privacy).
+- [x] **3-way split for Profile, Goals, and Habits**: Separate `/profile` (identity, wellbeing context, connected orgs, and per-coach privacy controls), `/goals` (goal cards with progress rolled up from linked habits, grouped by Personal vs. Coach-Assigned), and `/habits` (active/archived habits showing Life Area, Goal, and Coach/source badges).
+- [x] **Triage-first Coach Console**: Approved for J11 (`OHT-51`) — add a "Needs Attention" queue on `/coach` highlighting roster members with missed streaks or `< 40%` adherence on coach-assigned goals, linking into a Member Detail view for goal/habit authoring and tracking.
 
 ### Architecture & Delivery Workflow
 
-- [ ] **4-phase rollout order**:
-  1. Hardening & UI cleanup (close remaining Layer 2 RLS gaps, consolidate duplicate frequency schemas, split Goals/Habits from `/profile`, build `/settings`).
-  2. Multi-org tenancy foundation (`OrganizationMembership`, active org on `Session`, existing-user invite acceptance, migrate composite FKs from `User(id, organizationId)` to `OrganizationMembership(userId, organizationId)`).
-  3. Coach rosters + first-class `Goal` → `Habit` model (`CoachMemberAssignment`, `Goal` table, `Habit.goalId` + `Habit.coachId`, per-coach `SharingConsent`, multi-org unique keys such as `AiWeeklyInsight(userId, organizationId, weekStartDate)`).
-  4. Coach authoring/tracking UI, unified member `/today` + `/goals`, and Coach AI Co-Pilot.
-- [ ] **Cross-org member self-read RLS strategy**: If `/today` is unified across organizations, adjust the `RESTRICTIVE` single-`organizationId` RLS policy in [20261220125512_rls_policies/migration.sql](../packages/database/prisma/migrations/20261220125512_rls_policies/migration.sql) to support verified member self-reads across their `OrganizationMembership` rows while keeping strict single-`organizationId` + `CoachMemberAssignment` isolation on all coach/org queries.
-- [ ] **Contracts-first + cross-coach/cross-org RLS TDD**: Define new `@repo/contracts` schemas and write cross-coach and cross-org RLS leakage integration tests before wiring UI or services.
+- [x] **Rollout order**: Confirmed as J9 (`OHT-44`: decisions + memberships) → J10 (`OHT-48`: coach rosters, goals, per-coach sharing) → J11 (`OHT-51`: coach tools + unified `/today`), alongside Fadel's (`OHT-34`/`35`/`37`) and Yahya's (`OHT-38`/`39`/`40`) independent tracks.
+- [x] **Cross-org member self-read RLS strategy**: Extend the `RESTRICTIVE` single-`organizationId` RLS policy to support verified member self-reads across their active `OrganizationMembership` rows for unified `/today`, while keeping strict single-`organizationId` + `CoachMemberAssignment` isolation on all coach/org queries.
+- [x] **Contracts-first + cross-coach/cross-org RLS TDD**: Define new `@repo/contracts` schemas and write cross-coach and cross-org RLS leakage integration tests before wiring UI or services.

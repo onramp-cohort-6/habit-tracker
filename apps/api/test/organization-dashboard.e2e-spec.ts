@@ -45,6 +45,14 @@ describe('Organization dashboard (e2e)', () => {
       where: { id: admin.id },
       data: { organizationId: org.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: admin.id,
+        organizationId: org.id,
+        role: 'ORG_ADMIN',
+        status: 'ACTIVE',
+      },
+    });
     await createDefaultLifeAreas(prisma, org.id);
     return { id: org.id, admin: await signIn(admin.id) };
   }
@@ -57,6 +65,14 @@ describe('Organization dashboard (e2e)', () => {
         role,
         isConfirmed: true,
         organizationId,
+      },
+    });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: created.id,
+        organizationId,
+        role,
+        status: 'ACTIVE',
       },
     });
     userIds.push(created.id);

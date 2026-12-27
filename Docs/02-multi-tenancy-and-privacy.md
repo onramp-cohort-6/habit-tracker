@@ -51,6 +51,7 @@ Every other tenant query runs inside `withTenantContext`. Add to this list only 
 | `ProgramInsightsScheduler`                              | Lists active organizations (`Organization` only). Each one is read and saved within its own organization.                                                                                                             |
 | Owner lookups in the AI job handlers                    | Read the job's `User` row, filtered by `organizationId`, to build the tenant context.                                                                                                                                 |
 | `organizations.service.ts`                              | `SUPER_ADMIN` approves organizations across the platform.                                                                                                                                                             |
+| `memberships/*` & `POST /organizations/invites/accept`  | Cross-organization operations for the signed-in caller (`list`, `switch`, `leave`, and accepting an invite by unique token hash), scoped strictly to `caller.id` before/while switching the session tenant context.   |
 | `User` and `Organization` tables                        | No RLS policy. Sign-in needs `User` before a tenant is known, and `Organization` has no `organizationId`. Services filter them by `organizationId` and never return the name or email of a member who has not shared. |
 
 ### Layer 3: Aggregation & k-Anonymity Guardrails (`k >= 5`)

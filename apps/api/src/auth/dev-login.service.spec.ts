@@ -6,8 +6,14 @@ import { PrismaService } from '../database/prisma.service';
 
 describe('DevLoginService', () => {
   let service: DevLoginService;
-  const prisma = { user: { findMany: jest.fn(), findUnique: jest.fn() } };
-  const sessionService = { createSession: jest.fn() };
+  const prisma = {
+    user: { findMany: jest.fn(), findUnique: jest.fn() },
+    organizationMembership: { findMany: jest.fn() },
+  };
+  const sessionService = {
+    createSession: jest.fn(),
+    resolveDefaultActiveMembership: jest.fn(),
+  };
   const originalEnv = { ...process.env };
 
   const demoUser = {
@@ -83,7 +89,9 @@ describe('DevLoginService', () => {
 
   it('creates a session for a demo account', async () => {
     prisma.user.findUnique.mockResolvedValue(demoUser);
+    prisma.organizationMembership.findMany.mockResolvedValue([]);
     sessionService.createSession.mockResolvedValue('session-1');
+    sessionService.resolveDefaultActiveMembership.mockResolvedValue(null);
 
     const result = await service.login(demoUser.email);
 

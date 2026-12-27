@@ -58,7 +58,17 @@ describe('AI weekly insights (e2e)', () => {
       },
     });
     userIds.push(user.id);
-    if (organizationId) return user;
+    if (organizationId) {
+      await prisma.organizationMembership.create({
+        data: {
+          userId: user.id,
+          organizationId,
+          role,
+          status: 'ACTIVE',
+        },
+      });
+      return user;
+    }
     const org = await prisma.organization.create({
       data: {
         name: 'Weekly insight test',
@@ -69,10 +79,19 @@ describe('AI weekly insights (e2e)', () => {
       },
     });
     await createDefaultLifeAreas(prisma, org.id);
-    return prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id: user.id, organizationId: null },
       data: { organizationId: org.id },
     });
+    await prisma.organizationMembership.create({
+      data: {
+        userId: user.id,
+        organizationId: org.id,
+        role,
+        status: 'ACTIVE',
+      },
+    });
+    return updated;
   }
   async function session(user: User) {
     return `cadence_session=${await sessions.createSession(user.id)}`;

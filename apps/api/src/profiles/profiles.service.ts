@@ -51,8 +51,13 @@ export class ProfilesService {
   async get(caller: User): Promise<ProfileResponse> {
     const organizationId = requireOrganization(caller);
     return this.prisma.withTenantContext(caller, async (tx) => {
-      const user = await tx.user.findFirst({
-        where: { id: caller.id, organizationId },
+      const membership = await tx.organizationMembership.findFirst({
+        where: { userId: caller.id, organizationId, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!membership) throw new NotFoundException('Profile owner not found');
+      const user = await tx.user.findUnique({
+        where: { id: caller.id },
       });
       if (!user) throw new NotFoundException('Profile owner not found');
       const profile = await tx.userProfile.findFirst({
@@ -85,18 +90,21 @@ export class ProfilesService {
     const scope = { organizationId, userId: caller.id };
     const { timezone, ...fields } = body;
     const result = await this.prisma.withTenantContext(caller, async (tx) => {
-      // Lock this user's row before reading the profile, serializing concurrent
+      // Lock this membership row before reading the profile, serializing concurrent
       // saves without locking another member. Profile/user/job writes commit together.
-      const updated = await tx.user.updateMany({
-        where: { id: caller.id, organizationId },
+      const locked = await tx.organizationMembership.updateMany({
+        where: { userId: caller.id, organizationId, status: 'ACTIVE' },
+        data: { updatedAt: new Date() },
+      });
+      if (!locked.count) throw new NotFoundException('Profile owner not found');
+      await tx.user.update({
+        where: { id: caller.id },
         data: {
           timezone,
           onboardingCompleted: completeOnboarding ? true : undefined,
           updatedAt: new Date(),
         },
       });
-      if (!updated.count)
-        throw new NotFoundException('Profile owner not found');
       const previous = await tx.userProfile.findFirst({ where: scope });
       const previousTriggers = {
         jobTitle: previous?.jobTitle ?? null,
@@ -123,10 +131,10 @@ export class ProfilesService {
         create: { ...scope, ...data },
         update: data,
       });
-      const user = await tx.user.findFirstOrThrow({
-        where: { id: caller.id, organizationId },
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: caller.id },
       });
-      const idempotencyKey = `${caller.id}-${triggerHash}`;
+      const idempotencyKey = `rec-${organizationId}-${caller.id}-${triggerHash}`;
       const payload = { triggerHash };
       const job =
         completeOnboarding || hashChanged

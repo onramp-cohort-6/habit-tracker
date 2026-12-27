@@ -2,10 +2,16 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import * as crypto from 'crypto';
+import type { User } from '@repo/db';
 import { PrismaService } from '../database/prisma.service';
 import { SessionService } from './session.service';
 import { MAIL_QUEUE, MAIL_JOBS } from '../mail/mail.constants';
-import { toUserResponse, userOrganizationSelect } from './to-user-response';
+import {
+  sortMemberships,
+  toUserResponse,
+  userMembershipSelect,
+  userOrganizationSelect,
+} from './to-user-response';
 import type { UserResponse } from '@repo/contracts';
 
 const MAGIC_LINK_EXPIRY_MINUTES = 15;
@@ -126,26 +132,62 @@ export class AuthService {
           include: { organization: { select: userOrganizationSelect } },
         });
 
-    // Create session
+    // Create session and resolve active organization membership
     const sessionId = await this.sessionService.createSession(magicLink.userId);
+    const activeMembership =
+      await this.sessionService.resolveDefaultActiveMembership(user);
+    const scopedUser: User = activeMembership
+      ? {
+          ...user,
+          organizationId: activeMembership.organizationId,
+          role: activeMembership.role,
+        }
+      : user;
 
     this.logger.log(`User ${magicLink.userId} authenticated via magic link`);
 
     return {
       sessionId,
-      user: toUserResponse(user),
+      user: await this.getCurrentUser(scopedUser),
     };
   }
 
   /**
-   * The signed-in user with their organization, for GET /auth/me
+   * The signed-in user scoped to their session's active organization, plus all
+   * ACTIVE memberships, for GET /auth/me and workspace switches.
    */
-  async getCurrentUser(userId: string): Promise<UserResponse> {
+  async getCurrentUser(caller: User): Promise<UserResponse> {
     const user = await this.prisma.user.findUniqueOrThrow({
-      where: { id: userId },
+      where: { id: caller.id },
       include: { organization: { select: userOrganizationSelect } },
     });
-    return toUserResponse(user);
+
+    if (caller.role === 'SUPER_ADMIN') {
+      return toUserResponse({
+        ...user,
+        role: 'SUPER_ADMIN',
+        organizationId: null,
+        organization: null,
+        memberships: [],
+      });
+    }
+
+    const rawMemberships = await this.prisma.organizationMembership.findMany({
+      where: { userId: caller.id, status: 'ACTIVE' },
+      select: userMembershipSelect,
+    });
+    const memberships = sortMemberships(rawMemberships);
+    const activeMembership = caller.organizationId
+      ? memberships.find((m) => m.organizationId === caller.organizationId)
+      : undefined;
+
+    return toUserResponse({
+      ...user,
+      role: activeMembership?.role ?? caller.role,
+      organizationId: activeMembership?.organizationId ?? caller.organizationId,
+      organization: activeMembership?.organization ?? user.organization,
+      memberships,
+    });
   }
 
   /**
