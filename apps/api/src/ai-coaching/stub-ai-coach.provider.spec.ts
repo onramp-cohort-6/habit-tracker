@@ -1,5 +1,5 @@
 import {
-  habitFrequencySchema,
+  frequencySchema,
   recommendationSetSchema,
   weeklyInsightOutputSchema,
   habitAdjustmentOutputSchema,
@@ -35,9 +35,9 @@ describe('StubAiCoachProvider', () => {
     for (const suggestions of Object.values(output.recommendations)) {
       expect(suggestions).toHaveLength(3);
       for (const suggestion of suggestions)
-        expect(
-          habitFrequencySchema.safeParse(suggestion.frequency).success,
-        ).toBe(true);
+        expect(frequencySchema.safeParse(suggestion.frequency).success).toBe(
+          true,
+        );
     }
   });
 
@@ -66,7 +66,6 @@ describe('StubAiCoachProvider', () => {
       expect(output.recommendations.health[0]!.title).toContain('1 minute');
       expect(output.recommendations.health[0]!.frequency).toEqual({
         frequencyType: 'DAILY',
-        frequencyConfig: {},
       });
     }
   });
@@ -125,7 +124,6 @@ describe('StubAiCoachProvider', () => {
     expect(readOutput.suggestedTitle).toBe('Read 15 pages');
     expect(readOutput.frequency).toEqual({
       frequencyType: 'WEEKDAYS',
-      frequencyConfig: {},
     });
     expect(readOutput.rationale).toContain('43%');
     expect(readOutput.rationale.toLowerCase()).toContain('stress');
@@ -221,15 +219,44 @@ describe('StubAiCoachProvider', () => {
     ).toThrow();
   });
 
-  it('rejects invalid frequency configurations and incomplete recommendation sets', () => {
+  it('accepts null, omitted, or empty object config for DAILY/WEEKDAYS and rejects invalid configs', () => {
     expect(
-      habitFrequencySchema.safeParse({
+      frequencySchema.safeParse({
+        frequencyType: 'DAILY',
+        frequencyConfig: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      frequencySchema.safeParse({
+        frequencyType: 'DAILY',
+      }).success,
+    ).toBe(true);
+    expect(
+      frequencySchema.safeParse({
+        frequencyType: 'WEEKDAYS',
+        frequencyConfig: {},
+      }).success,
+    ).toBe(true);
+    expect(
+      frequencySchema.safeParse({
+        frequencyType: 'DAILY',
+        frequencyConfig: { extra: 1 },
+      }).success,
+    ).toBe(false);
+    expect(
+      frequencySchema.safeParse({
+        frequencyType: 'CUSTOM_DAYS',
+        frequencyConfig: { days: [1, 1] },
+      }).success,
+    ).toBe(false);
+    expect(
+      frequencySchema.safeParse({
         frequencyType: 'X_PER_WEEK',
         frequencyConfig: { target: 8 },
       }).success,
     ).toBe(false);
     expect(
-      habitFrequencySchema.safeParse({
+      frequencySchema.safeParse({
         frequencyType: 'CUSTOM_DAYS',
         frequencyConfig: { days: [0] },
       }).success,

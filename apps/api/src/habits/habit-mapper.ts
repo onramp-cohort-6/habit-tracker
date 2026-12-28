@@ -4,7 +4,6 @@ import {
   customDaysConfigSchema,
   xPerWeekConfigSchema,
   type Frequency,
-  type HabitFrequency,
   type HabitResponse,
   type IsoDateString,
 } from '@repo/contracts';
@@ -70,6 +69,33 @@ export function toFrequency(
           frequencyConfig: parsed.data,
         };
       }
+      // Handle legacy stored rows with unsorted or duplicate weekday numbers.
+      const rawDays =
+        frequencyConfig &&
+        typeof frequencyConfig === 'object' &&
+        !Array.isArray(frequencyConfig)
+          ? (frequencyConfig as Record<string, unknown>).days
+          : undefined;
+      if (Array.isArray(rawDays)) {
+        const deduped = [
+          ...new Set(
+            rawDays.filter(
+              (day): day is number =>
+                typeof day === 'number' &&
+                Number.isInteger(day) &&
+                day >= 1 &&
+                day <= 7,
+            ),
+          ),
+        ].sort((a, b) => a - b);
+        const normalized = customDaysConfigSchema.safeParse({ days: deduped });
+        if (normalized.success) {
+          return {
+            frequencyType: 'CUSTOM_DAYS',
+            frequencyConfig: normalized.data,
+          };
+        }
+      }
       return {
         frequencyType: 'CUSTOM_DAYS',
         frequencyConfig: { days: [1, 2, 3, 4, 5] },
@@ -100,50 +126,6 @@ export function toFrequency(
   }
 }
 
-export function toHabitFrequency(
-  frequencyType: FrequencyType,
-  frequencyConfig: Prisma.JsonValue,
-): HabitFrequency {
-  const freq = toFrequency(frequencyType, frequencyConfig);
-  switch (freq.frequencyType) {
-    case 'DAILY':
-      return { frequencyType: 'DAILY', frequencyConfig: {} };
-    case 'WEEKDAYS':
-      return { frequencyType: 'WEEKDAYS', frequencyConfig: {} };
-    case 'CUSTOM_DAYS':
-      return {
-        frequencyType: 'CUSTOM_DAYS',
-        frequencyConfig: { days: [...freq.frequencyConfig.days] },
-      };
-    case 'X_PER_WEEK':
-      return {
-        frequencyType: 'X_PER_WEEK',
-        frequencyConfig: { target: freq.frequencyConfig.target },
-      };
-  }
-}
-
-export function normalizeHabitFrequency(freq: HabitFrequency): Frequency {
-  switch (freq.frequencyType) {
-    case 'DAILY':
-      return { frequencyType: 'DAILY' };
-    case 'WEEKDAYS':
-      return { frequencyType: 'WEEKDAYS' };
-    case 'CUSTOM_DAYS':
-      return {
-        frequencyType: 'CUSTOM_DAYS',
-        frequencyConfig: {
-          days: [...new Set(freq.frequencyConfig.days)].sort((a, b) => a - b),
-        },
-      };
-    case 'X_PER_WEEK':
-      return {
-        frequencyType: 'X_PER_WEEK',
-        frequencyConfig: { target: freq.frequencyConfig.target },
-      };
-  }
-}
-
 export function toFrequencyConfigJson(
   input: Frequency,
 ): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput {
@@ -152,7 +134,9 @@ export function toFrequencyConfigJson(
     case 'WEEKDAYS':
       return Prisma.DbNull;
     case 'CUSTOM_DAYS':
-      return { days: [...input.frequencyConfig.days] };
+      return {
+        days: [...new Set(input.frequencyConfig.days)].sort((a, b) => a - b),
+      };
     case 'X_PER_WEEK':
       return { target: input.frequencyConfig.target };
   }

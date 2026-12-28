@@ -29,12 +29,10 @@ import { HabitsService } from '../habits/habits.service';
 import {
   HABIT_LIFE_AREA_SELECT,
   fromDbDate,
-  normalizeHabitFrequency,
   requireOrganizationId,
   toAnalyticsHabit,
   toFrequency,
   toFrequencyConfigJson,
-  toHabitFrequency,
   toUtcMidnight,
 } from '../habits/habit-mapper';
 import {
@@ -429,7 +427,7 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
 
     const context: HabitAdjustmentPromptContext = {
       title: habit.title.slice(0, 120),
-      frequency: toHabitFrequency(habit.frequencyType, habit.frequencyConfig),
+      frequency: toFrequency(habit.frequencyType, habit.frequencyConfig),
       missedScheduledCount: evaluation.missCountWindow,
       missRate: evaluation.missRate,
       stressLevel: profile?.stressLevel ?? null,
@@ -440,7 +438,6 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
     };
 
     const output = await this.provider.generateHabitAdjustment(context);
-    const normalizedFrequency = normalizeHabitFrequency(output.frequency);
 
     await this.prisma.withTenantContext(tenant, async (tx) => {
       const currentHabit = await tx.habit.findFirst({
@@ -480,8 +477,8 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           coachId: currentHabit.coachId ?? null,
           requiresCoachApproval: Boolean(currentHabit.coachId),
           suggestedTitle: output.suggestedTitle,
-          suggestedFrequencyType: normalizedFrequency.frequencyType,
-          suggestedFrequencyConfig: toFrequencyConfigJson(normalizedFrequency),
+          suggestedFrequencyType: output.frequency.frequencyType,
+          suggestedFrequencyConfig: toFrequencyConfigJson(output.frequency),
           rationale: output.rationale,
           missCountWindow: evaluation.missCountWindow,
           status: 'PENDING',

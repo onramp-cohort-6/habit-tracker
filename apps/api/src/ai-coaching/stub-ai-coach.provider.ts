@@ -11,12 +11,12 @@ import {
   habitAdjustmentOutputSchema,
   programInsightPromptContextSchema,
   programInsightOutputSchema,
+  type Frequency,
   type GoalDraftPromptContext,
   type RecommendationPromptContext,
   type RecommendationSet,
   type WeeklyInsightPromptContext,
   type HabitAdjustmentPromptContext,
-  type HabitFrequency,
   type ProgramInsightPromptContext,
 } from '@repo/contracts';
 import type { AiCoachProvider } from './ai-coach.provider';
@@ -40,10 +40,10 @@ function buildEasierTitle(title: string): string {
   return `5-minute version: ${title}`.slice(0, 120);
 }
 
-function buildEasierFrequency(frequency: HabitFrequency): HabitFrequency {
+function buildEasierFrequency(frequency: Frequency): Frequency {
   switch (frequency.frequencyType) {
     case 'DAILY':
-      return { frequencyType: 'WEEKDAYS', frequencyConfig: {} };
+      return { frequencyType: 'WEEKDAYS' };
     case 'WEEKDAYS':
       return { frequencyType: 'X_PER_WEEK', frequencyConfig: { target: 3 } };
     case 'X_PER_WEEK':
@@ -137,7 +137,6 @@ export class StubAiCoachProvider implements AiCoachProvider {
                 : `A steady routine supports ${ctx.profile.goals[0] ?? 'a balanced day'}.`,
               frequency: {
                 frequencyType: gentle ? 'DAILY' : 'WEEKDAYS',
-                frequencyConfig: {},
               },
             })),
           )
@@ -189,7 +188,7 @@ export class StubAiCoachProvider implements AiCoachProvider {
       {
         title: `Plan 10 minutes for ${shortGoal}`,
         rationale: `Creates a clear daily trigger to advance "${shortGoal}".`,
-        frequency: { frequencyType: 'WEEKDAYS' as const, frequencyConfig: {} },
+        frequency: { frequencyType: 'WEEKDAYS' as const },
       },
       {
         title: `20-minute focused session: ${shortGoal}`,
@@ -202,7 +201,7 @@ export class StubAiCoachProvider implements AiCoachProvider {
       {
         title: `Quick evening check on ${shortGoal}`,
         rationale: `Reinforces consistency and surfaces blockers early.`,
-        frequency: { frequencyType: 'DAILY' as const, frequencyConfig: {} },
+        frequency: { frequencyType: 'DAILY' as const },
       },
       {
         title: `Share progress update on ${shortGoal}`,
@@ -223,7 +222,7 @@ export class StubAiCoachProvider implements AiCoachProvider {
       {
         title: `5-minute starter step toward ${shortGoal}`,
         rationale: `Lowers friction on busy days so streaks stay alive.`,
-        frequency: { frequencyType: 'DAILY' as const, frequencyConfig: {} },
+        frequency: { frequencyType: 'DAILY' as const },
       },
     ];
     const habits = templates.slice(0, ctx.habitCount).map((item, idx) => ({

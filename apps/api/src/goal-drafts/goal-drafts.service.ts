@@ -16,10 +16,7 @@ import {
 } from '../ai-coaching/ai-coach.provider';
 import { AiJobsService } from '../ai-coaching/ai-jobs.service';
 import { AiHandlerRegistry } from '../ai-coaching/ai-handler-registry.service';
-import {
-  normalizeHabitFrequency,
-  requireOrganizationId,
-} from '../habits/habit-mapper';
+import { requireOrganizationId, toFrequency } from '../habits/habit-mapper';
 
 @Injectable()
 export class GoalDraftsService {
@@ -173,7 +170,10 @@ export class GoalDraftsService {
     }
 
     const resolved: GoalDraftHabitResponse[] = raw.habits.map((item) => {
-      const normalized = normalizeHabitFrequency(item.frequency);
+      const normalized = toFrequency(
+        item.frequency.frequencyType,
+        item.frequency.frequencyConfig ?? null,
+      );
       return {
         title: item.title,
         rationale: item.rationale,

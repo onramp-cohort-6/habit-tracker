@@ -81,7 +81,7 @@ flowchart TD
 
 Mirrors `bootcamp-starter/docker-compose.yml` adapted for Cadence (all host ports bound to `127.0.0.1` for safe local development):
 
-- **Primary Database (`postgres`)**: `postgres:18` (`POSTGRES_DB: cadence`) on `127.0.0.1:5433` with named volume mounted at `/var/lib/postgresql` (Postgres 18+ layout) and `pg_isready` healthchecks. Managed via Prisma 7 migrations supporting dual schemas (`public`, `private`), Row-Level Security (RLS), and `JSONB`.
+- **Primary Database (`postgres`)**: `postgres:18` (`POSTGRES_DB: bootcamp_starter`) on `127.0.0.1:5433` with named volume mounted at `/var/lib/postgresql` (Postgres 18+ layout) and `pg_isready` healthchecks. Managed via Prisma 7 migrations supporting dual schemas (`public`, `private`), Row-Level Security (RLS), and `JSONB`.
 - **Queue Backend (`redis`)**: `redis:8` on `127.0.0.1:6380` with named volume `redis_data` and `redis-cli ping` healthcheck backing BullMQ's `mail` and `ai-coaching` queues.
 - **Dev Email Catcher (`mailpit`)**: `axllent/mailpit:v1` on `127.0.0.1:8025` (Web Inbox UI) and `127.0.0.1:1025` (SMTP) capturing all passwordless Magic-Link and organization invite emails locally.
 - **Optional Local LLM Profile (`ollama`)**: `ollama/ollama` service defined under a Compose profile (`profiles: ["ai"]`) with a model volume mount.

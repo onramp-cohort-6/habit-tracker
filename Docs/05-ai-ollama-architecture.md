@@ -169,12 +169,12 @@ All prompt contexts, outputs, queue references, and polling responses are export
 
 - `RecommendationPromptContext`: derived age, job title, goals, stress, sleep, active habit titles, and dismissed titles. `RecommendationSet.recommendations` contains **career / health / social / learning**, each with 3–5 `{ title, rationale, frequency }` suggestions.
 - `WeeklyInsightPromptContext`: UTC ISO week-start date, local trailing-seven-day `periodStart`/`periodEnd`, completion percentages for all four areas, the already calculated weakest area, and `{ lifeArea, count, unit }` aggregate active streaks (longest per area/unit, at most eight). No habit titles, notes, names, emails, identifiers, or profile fields reach the provider. Output is `{ weakestLifeArea, summaryParagraph }`, constrained to one paragraph of 2–4 sentences, at most 1,200 characters. Analytics stay outside the provider.
-- `HabitAdjustmentPromptContext` / `HabitAdjustmentOutput` are **provisional for Jeffry**. The current shape covers the habit title/frequency, scheduled misses, stress, sleep, and a suggested title/frequency/rationale.
-- `ProgramInsightPromptContext` / `ProgramInsightOutput` are **provisional for Fadel**. They accept reporting dates, participation, completion delta, four area rates, and an active-member count of at least five; output is `{ summaryMarkdown }`. The handler must calculate eligible aggregates and enforce the privacy threshold before calling the provider. Schema validation alone cannot establish anonymity.
+- `HabitAdjustmentPromptContext` / `HabitAdjustmentOutput`: Implemented contracts covering the habit title/frequency, scheduled misses, stress, sleep, and a suggested title/frequency/rationale.
+- `ProgramInsightPromptContext` / `ProgramInsightOutput`: Implemented contracts accepting reporting dates, participation, completion delta, four area rates, and an active-member count of at least five; output is `{ summaryMarkdown }`. The handler calculates eligible aggregates and enforces the privacy threshold before calling the provider. Schema validation alone cannot establish anonymity.
 
-These placeholders enable integration; teammate agreement is still needed before their feature tickets finalize them. Change their contracts and both adapters together. Rebuild contracts with `npx tsc -p packages/contracts` before downstream checks.
+Change contracts and both adapters together, and rebuild contracts with `npx tsc -p packages/contracts` before downstream checks.
 
-J1's frequency contract was not present when Y2 was implemented. `habitFrequencySchema` now supplies the shared discriminated union under `packages/contracts/src/habits/`: `{ frequencyType, frequencyConfig }`, with `DAILY`/`WEEKDAYS` using `{}`, `CUSTOM_DAYS` using ISO `{ days: [1, 3, 5] }`, and `X_PER_WEEK` using `{ target: 3 }`. J1 should reuse it rather than add a second frequency definition.
+All habit forms, API payloads, and AI outputs share a single discriminated union frequency contract (`frequencySchema` / `Frequency`) under `packages/contracts/src/habits/frequency.schema.ts`: `{ frequencyType, frequencyConfig }`, where `DAILY`/`WEEKDAYS` accept `null`, omitted, or `{}`, `CUSTOM_DAYS` uses unique ISO `{ days: [1, 3, 5] }`, and `X_PER_WEEK` uses `{ target: 3 }`.
 
 ## How to Add an AI Handler
 

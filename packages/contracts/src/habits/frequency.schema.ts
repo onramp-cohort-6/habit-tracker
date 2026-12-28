@@ -12,7 +12,9 @@ export type FrequencyType = z.infer<typeof frequencyTypeSchema>;
 export const isoWeekdaySchema = z.number().int().min(1).max(7);
 export type IsoWeekday = z.infer<typeof isoWeekdaySchema>;
 
-export const customDaysConfigSchema = z.object({
+export const emptyFrequencyConfigSchema = z.strictObject({});
+
+export const customDaysConfigSchema = z.strictObject({
   days: z
     .array(isoWeekdaySchema)
     .min(1, 'Select at least one day')
@@ -23,19 +25,21 @@ export const customDaysConfigSchema = z.object({
 });
 export type CustomDaysConfig = z.infer<typeof customDaysConfigSchema>;
 
-export const xPerWeekConfigSchema = z.object({
+export const xPerWeekConfigSchema = z.strictObject({
   target: z.number().int().min(1).max(7),
 });
 export type XPerWeekConfig = z.infer<typeof xPerWeekConfigSchema>;
 
+// Single shared frequency schema for habit forms, API payloads, and AI outputs.
+// Outer branches use z.object so callers can compose with .and(frequencySchema).
 export const frequencySchema = z.discriminatedUnion('frequencyType', [
   z.object({
     frequencyType: z.literal('DAILY'),
-    frequencyConfig: z.null().optional(),
+    frequencyConfig: z.union([z.null(), emptyFrequencyConfigSchema]).optional(),
   }),
   z.object({
     frequencyType: z.literal('WEEKDAYS'),
-    frequencyConfig: z.null().optional(),
+    frequencyConfig: z.union([z.null(), emptyFrequencyConfigSchema]).optional(),
   }),
   z.object({
     frequencyType: z.literal('CUSTOM_DAYS'),

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { habitFrequencySchema } from '../habits/habit-frequency.schema';
+import { frequencySchema } from '../habits/frequency.schema';
 
 export const habitAdjustmentPromptContextSchema = z.strictObject({
   title: z.string().min(1).max(120),
-  frequency: habitFrequencySchema,
+  frequency: frequencySchema,
   missedScheduledCount: z.number().int().nonnegative(),
   missRate: z.number().int().min(0).max(100),
   stressLevel: z.number().int().min(1).max(10).nullable(),
