@@ -9,11 +9,11 @@ import type {
   CoachAssignmentResponse,
 } from '@repo/contracts';
 
-export function useCoachAssignments() {
+export function useCoachAssignments(enabled = true) {
   const { data, error, isLoading, mutate } = useSWR<
     CoachAssignmentListResponse,
     ApiError
-  >('/coach-assignments');
+  >(enabled ? '/coach-assignments' : null);
 
   const assign = useCallback(
     async (body: CoachAssignmentCreateRequest) => {

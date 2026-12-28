@@ -447,15 +447,18 @@ export default function DashboardPage() {
 
                   <div className="flex flex-wrap items-center justify-between gap-4 border-t border-outline-variant pt-2">
                     {activeCell && (
-                      <div className="inline-flex items-center gap-2 rounded bg-primary px-2.5 py-1 text-on-primary">
+                      <Link
+                        href={`/today?date=${activeCell.date}`}
+                        className="inline-flex items-center gap-2 rounded bg-primary px-2.5 py-1 text-on-primary transition-opacity hover:opacity-90"
+                      >
                         <span className="font-mono text-label-sm tabular-nums">
                           {formatShortDate(activeCell.date)}
                         </span>
                         <span className="font-body text-label-sm tabular-nums">
                           {activeCell.completedCount}/
-                          {activeCell.scheduledCount} habits completed
+                          {activeCell.scheduledCount} completed · View day →
                         </span>
-                      </div>
+                      </Link>
                     )}
                     <div className="flex items-center gap-1.5">
                       <span className="font-body text-label-sm text-on-surface-variant">

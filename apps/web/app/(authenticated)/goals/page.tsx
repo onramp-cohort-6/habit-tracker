@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import type { GoalCreateRequest, GoalResponse } from '@repo/contracts';
 import { GoalCard } from '@/components/goals/goal-card';
 import { GoalModal } from '@/components/goals/goal-modal';
+import { useHabitModal } from '@/components/habits/habit-modal-context';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGoals } from '@/hooks/use-goals';
@@ -13,6 +14,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 export default function GoalsPage() {
+  const { openCreateModalForGoal } = useHabitModal();
   const [showArchived, setShowArchived] = useState(false);
   const [selectedOrgId, setSelectedOrgId] = useState<string>('ALL');
   const [selectedCoachId, setSelectedCoachId] = useState<string>('ALL');
@@ -246,6 +248,7 @@ export default function GoalsPage() {
                         setModalOpen(true);
                       }}
                       onToggleArchive={(g) => void handleToggleArchive(g)}
+                      onAddHabit={(g) => openCreateModalForGoal(g.id)}
                     />
                   ))}
                 </div>

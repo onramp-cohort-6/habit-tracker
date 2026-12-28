@@ -4,6 +4,7 @@ import {
   Archive,
   ArchiveRestore,
   Pencil,
+  Plus,
   Target,
   UserCheck,
 } from 'lucide-react';
@@ -20,11 +21,13 @@ export function GoalCard({
   goal,
   onEdit,
   onToggleArchive,
+  onAddHabit,
   readOnly = false,
 }: {
   goal: GoalResponse;
   onEdit?: (goal: GoalResponse) => void;
   onToggleArchive?: (goal: GoalResponse) => void;
+  onAddHabit?: (goal: GoalResponse) => void;
   readOnly?: boolean;
 }) {
   const isCoachAssigned = goal.coachId !== null;
@@ -122,9 +125,21 @@ export function GoalCard({
       )}
 
       <div className="flex flex-col gap-2">
-        <span className="text-label-sm text-on-surface-variant">
-          Linked habits ({goal.habits.length})
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-label-sm text-on-surface-variant">
+            Linked habits ({goal.habits.length})
+          </span>
+          {!readOnly && !isCoachAssigned && !goal.isArchived && onAddHabit && (
+            <button
+              type="button"
+              onClick={() => onAddHabit(goal)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-label-sm text-primary transition-colors hover:bg-primary-100"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              Add habit
+            </button>
+          )}
+        </div>
         {goal.habits.length === 0 ? (
           <p className="rounded-lg border border-dashed border-outline-variant px-3 py-2 text-body-sm text-on-surface-variant">
             No habits linked yet.

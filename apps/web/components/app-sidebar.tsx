@@ -11,8 +11,13 @@ import {
   Settings,
   UserRound,
 } from 'lucide-react';
+import useSWR from 'swr';
 import { toast } from 'sonner';
-import type { MembershipResponse, UserRole } from '@repo/contracts';
+import type {
+  MembershipResponse,
+  RecommendationListResponse,
+  UserRole,
+} from '@repo/contracts';
 import { CadenceLogo } from '@/components/brand/cadence-logo';
 import { useAuth, useUser } from '@/hooks/use-auth';
 import { useMemberships } from '@/hooks/use-memberships';
@@ -22,7 +27,7 @@ import {
   homeRouteFor,
   isRouteActive,
 } from '@/lib/navigation';
-import { ApiError } from '@/lib/api';
+import { ApiError, fetcher } from '@/lib/api';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -64,6 +69,22 @@ export function AppSidebar() {
   const { logout } = useAuth();
   const { switchWorkspace } = useMemberships();
   const { isMobile, setOpenMobile } = useSidebar();
+  const { data: recommendations } = useSWR<RecommendationListResponse>(
+    user?.role === 'MEMBER' && user.onboardingCompleted
+      ? ['/ai/recommendations', user.id]
+      : null,
+    ([endpoint]: [string, string]) =>
+      fetcher<RecommendationListResponse>(endpoint),
+    { revalidateOnFocus: false },
+  );
+  const pendingSuggestionsCount =
+    recommendations?.groups.reduce(
+      (sum, group) =>
+        sum +
+        group.recommendations.filter((item) => item.status === 'PENDING')
+          .length,
+      0,
+    ) ?? 0;
   const navItems = APP_NAVIGATION.filter(
     (item) => user && item.roles.includes(user.role),
   );
@@ -239,7 +260,13 @@ export function AppSidebar() {
                       onClick={closeMobile}
                     >
                       <item.icon aria-hidden />
-                      <span>{item.title}</span>
+                      <span className="flex-1 truncate">{item.title}</span>
+                      {item.href === '/suggestions' &&
+                        pendingSuggestionsCount > 0 && (
+                          <span className="ml-auto rounded-full bg-primary-100 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-on-primary-container group-data-[collapsible=icon]:hidden">
+                            {pendingSuggestionsCount}
+                          </span>
+                        )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

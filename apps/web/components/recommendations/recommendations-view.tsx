@@ -2,7 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  RefreshCw,
+  Sparkles,
+  TriangleAlert,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { LIFE_AREA_STYLES } from '@/components/brand/life-areas';
 import { EmptyState } from '@/components/cadence/empty-state';
@@ -45,6 +51,7 @@ function RecommendationSkeletons() {
 
 export function RecommendationsView() {
   const [filter, setFilter] = useState('all');
+  const [acceptedCount, setAcceptedCount] = useState(0);
   const recommendations = useRecommendations();
   const { groups, isRefreshing, hasFailed, isLoading, error } = recommendations;
   const visibleGroups = groups.filter(
@@ -75,6 +82,7 @@ export function RecommendationsView() {
     try {
       if (!(await recommendations[action](id))) return;
       if (action === 'accept') {
+        setAcceptedCount((count) => count + 1);
         toast.success('Habit added to your routine', {
           description: (
             <Link
@@ -291,6 +299,25 @@ export function RecommendationsView() {
           )}
         </TabsContent>
       </Tabs>
+
+      {acceptedCount > 0 && (
+        <div
+          role="region"
+          aria-label="Next step"
+          className="sticky bottom-18 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-card/95 px-5 py-3.5 shadow-md backdrop-blur md:bottom-4"
+        >
+          <p className="text-sm font-medium text-foreground">
+            {acceptedCount} {acceptedCount === 1 ? 'habit' : 'habits'} accepted
+            — ready for Today
+          </p>
+          <Button asChild size="sm">
+            <Link href="/today">
+              Start Today’s Check-in
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

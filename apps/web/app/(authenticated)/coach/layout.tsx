@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useUser } from '@/hooks/use-auth';
+import { useCoachNeedsAttention } from '@/hooks/use-coach-members';
 import { homeRouteFor } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 
@@ -54,6 +55,8 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const isAllowed = !!user && COACH_CONSOLE_ROLES.has(user.role);
+  const { members: attentionMembers, pendingAdjustmentsCount } =
+    useCoachNeedsAttention(user?.role === 'COACH');
 
   useEffect(() => {
     if (!isLoading && user && !isAllowed) {
@@ -82,6 +85,14 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
             user.role === 'ORG_ADMIN' && item.adminLabel
               ? item.adminLabel
               : item.title;
+          const badgeCount =
+            user.role === 'COACH'
+              ? item.href === '/coach/members'
+                ? attentionMembers.length
+                : item.href === '/coach/adjustments'
+                  ? pendingAdjustmentsCount
+                  : 0
+              : 0;
           return (
             <Link
               key={item.href}
@@ -96,6 +107,11 @@ export default function CoachLayout({ children }: { children: ReactNode }) {
             >
               <item.icon className="size-4" aria-hidden />
               {label}
+              {badgeCount > 0 && (
+                <span className="rounded-full bg-warning-light px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-warning-dark">
+                  {badgeCount}
+                </span>
+              )}
             </Link>
           );
         })}

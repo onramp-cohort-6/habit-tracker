@@ -33,6 +33,7 @@ type HabitModalLifeArea = Pick<
 export interface HabitModalProps {
   open: boolean;
   editingHabit: HabitResponse | null;
+  defaultGoalId?: string | null;
   lifeAreas: HabitModalLifeArea[];
   goals?: GoalResponse[];
   onClose: () => void;
@@ -43,6 +44,7 @@ export interface HabitModalProps {
 function buildDefaultValues(
   editingHabit: HabitResponse | null,
   lifeAreas: HabitModalLifeArea[],
+  defaultGoalId?: string | null,
 ): HabitCreateRequest {
   const defaultAreaId =
     editingHabit?.lifeAreaId ??
@@ -53,7 +55,7 @@ function buildDefaultValues(
   if (!editingHabit) {
     return {
       lifeAreaId: defaultAreaId,
-      goalId: null,
+      goalId: defaultGoalId ?? null,
       title: '',
       notes: '',
       frequencyType: 'DAILY',
@@ -90,6 +92,7 @@ function buildDefaultValues(
 
 function HabitModalForm({
   editingHabit,
+  defaultGoalId,
   lifeAreas,
   goals = [],
   onClose,
@@ -106,7 +109,7 @@ function HabitModalForm({
     formState: { errors, isSubmitting },
   } = useForm<HabitCreateRequest>({
     resolver: zodResolver(habitCreateRequestSchema),
-    defaultValues: buildDefaultValues(editingHabit, lifeAreas),
+    defaultValues: buildDefaultValues(editingHabit, lifeAreas, defaultGoalId),
   });
 
   const selectedAreaId = useWatch({ control, name: 'lifeAreaId' });
@@ -500,11 +503,14 @@ export function HabitModal(props: HabitModalProps) {
       ? [...props.lifeAreas, currentArea]
       : props.lifeAreas;
 
-  const formKey = props.editingHabit ? props.editingHabit.id : 'create-new';
+  const formKey = props.editingHabit
+    ? props.editingHabit.id
+    : `new-${props.defaultGoalId ?? 'none'}`;
   return (
     <HabitModalForm
       key={formKey}
       editingHabit={props.editingHabit}
+      defaultGoalId={props.defaultGoalId}
       lifeAreas={lifeAreas}
       goals={props.goals}
       onClose={props.onClose}

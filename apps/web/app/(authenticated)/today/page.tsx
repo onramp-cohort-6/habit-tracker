@@ -38,6 +38,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { useUser } from '@/hooks/use-auth';
@@ -82,7 +89,6 @@ function TodayContent() {
   const [collapsedAreaIds, setCollapsedAreaIds] = useState<
     Record<string, boolean>
   >({});
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [noteTarget, setNoteTarget] = useState<DailyHabitCheckInItem | null>(
     null,
   );
@@ -107,7 +113,6 @@ function TodayContent() {
   const changeDate = (nextDate: IsoDateString) => {
     const clamped = nextDate > todayIso ? todayIso : nextDate;
     setPendingDate({ forToday: todayIso, forParam: paramDate, value: clamped });
-    setOpenMenuId(null);
     router.replace(clamped === todayIso ? '/today' : `/today?date=${clamped}`, {
       scroll: false,
     });
@@ -120,7 +125,6 @@ function TodayContent() {
   const openNoteDialog = (item: DailyHabitCheckInItem) => {
     setNoteTarget(item);
     setNoteDraft(item.note ?? '');
-    setOpenMenuId(null);
   };
 
   const handleSaveNote = async () => {
@@ -143,7 +147,6 @@ function TodayContent() {
   };
 
   const handleEditHabit = (habitId: string) => {
-    setOpenMenuId(null);
     const fullHabit = allActiveHabits.find((h) => h.id === habitId);
     if (fullHabit) {
       openEditModal(fullHabit);
@@ -153,7 +156,6 @@ function TodayContent() {
   };
 
   const handleArchiveHabit = async (habitId: string) => {
-    setOpenMenuId(null);
     try {
       await setHabitArchived(habitId, { isArchived: true });
       toast.success('Habit archived.');
@@ -166,6 +168,11 @@ function TodayContent() {
 
   const totalCompleted = checkInsDay?.totalCompleted ?? 0;
   const totalScheduled = checkInsDay?.totalScheduled ?? 0;
+  const completionPct =
+    totalScheduled > 0
+      ? Math.round((totalCompleted / totalScheduled) * 100)
+      : 0;
+  const allDone = totalScheduled > 0 && totalCompleted === totalScheduled;
   const groups = useMemo(() => checkInsDay?.groups ?? [], [checkInsDay]);
   const isAtToday = selectedDate >= todayIso;
 
@@ -290,6 +297,15 @@ function TodayContent() {
             <span className="font-body text-label-sm">Next</span>
             <ChevronRight className="h-4 w-4" aria-hidden />
           </button>
+          {!isAtToday && (
+            <button
+              type="button"
+              onClick={() => changeDate(todayIso)}
+              className="cursor-pointer rounded bg-primary-100 px-2.5 py-1 font-body text-label-sm text-on-primary-container transition-colors hover:opacity-90"
+            >
+              Today
+            </button>
+          )}
         </div>
 
         <button
@@ -304,6 +320,34 @@ function TodayContent() {
 
       {/* Main Content */}
       <main className="mx-auto flex w-full max-w-[1040px] flex-1 flex-col gap-6 p-8">
+        {totalScheduled > 0 && (
+          <div className="flex flex-col gap-2">
+            <Progress
+              value={completionPct}
+              aria-label={`Daily completion: ${completionPct}%`}
+              className="h-2"
+            />
+            {allDone && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-health/30 bg-health-container/40 px-4 py-3 text-on-health-container">
+                <span className="inline-flex items-center gap-2 font-body text-body-sm font-medium">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+                  All done for{' '}
+                  {isAtToday
+                    ? 'today'
+                    : formatShortTodayLabel(selectedDate, todayIso)}
+                  ! Great work keeping your streak alive.
+                </span>
+                <Link
+                  href="/dashboard"
+                  className="font-body text-label-sm underline underline-offset-4 hover:opacity-80"
+                >
+                  View dashboard
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* OHT-24 (J8) AI Habit Adjustment Suggestion banner */}
         <div id="ai-adjustment-banner-slot">
           <HabitAdjustmentBanner />
@@ -448,8 +492,10 @@ function TodayContent() {
                     <div className="divide-y divide-outline-variant">
                       {group.habits.map((item) => {
                         const completed = item.status === 'COMPLETED';
-                        const menuOpen = openMenuId === item.habitId;
                         const displayNote = item.note || item.notes;
+                        const canManageHabit =
+                          item.organizationId === user?.organizationId &&
+                          !item.coachId;
 
                         return (
                           <div
@@ -554,57 +600,49 @@ function TodayContent() {
                                 highlight={completed}
                               />
 
-                              <button
-                                type="button"
-                                aria-label={`Habit options for ${item.title}`}
-                                onClick={() =>
-                                  setOpenMenuId(menuOpen ? null : item.habitId)
-                                }
-                                className="cursor-pointer rounded p-1 text-on-surface-variant hover:bg-surface-container-low"
-                              >
-                                <MoreHorizontal
-                                  className="h-[18px] w-[18px]"
-                                  aria-hidden
-                                />
-                              </button>
-
-                              {menuOpen && (
-                                <div className="absolute top-9 right-0 z-30 w-44 rounded-md border border-outline-variant bg-surface-container-lowest py-1 shadow-lg">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
                                   <button
                                     type="button"
+                                    aria-label={`Habit options for ${item.title}`}
+                                    className="cursor-pointer rounded p-1 text-on-surface-variant hover:bg-surface-container-low"
+                                  >
+                                    <MoreHorizontal
+                                      className="h-[18px] w-[18px]"
+                                      aria-hidden
+                                    />
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                  align="end"
+                                  className="w-48"
+                                >
+                                  <DropdownMenuItem
                                     onClick={() => openNoteDialog(item)}
-                                    className="w-full cursor-pointer px-3 py-2 text-left text-body-sm text-on-surface hover:bg-surface-container-low"
                                   >
                                     Add / Edit Check-in Note
-                                  </button>
-                                  {item.organizationId ===
-                                    user?.organizationId &&
-                                    !item.coachId && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            handleEditHabit(item.habitId)
-                                          }
-                                          className="w-full cursor-pointer px-3 py-2 text-left text-body-sm text-on-surface hover:bg-surface-container-low"
-                                        >
-                                          Edit Habit
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            void handleArchiveHabit(
-                                              item.habitId,
-                                            )
-                                          }
-                                          className="w-full cursor-pointer px-3 py-2 text-left text-body-sm text-error hover:bg-error-container/40"
-                                        >
-                                          Archive Habit
-                                        </button>
-                                      </>
-                                    )}
-                                </div>
-                              )}
+                                  </DropdownMenuItem>
+                                  {canManageHabit && (
+                                    <>
+                                      <DropdownMenuItem
+                                        onClick={() =>
+                                          handleEditHabit(item.habitId)
+                                        }
+                                      >
+                                        Edit Habit
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        variant="destructive"
+                                        onClick={() =>
+                                          void handleArchiveHabit(item.habitId)
+                                        }
+                                      >
+                                        Archive Habit
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </div>
                           </div>
                         );

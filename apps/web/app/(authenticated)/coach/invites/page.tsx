@@ -1,16 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { Check, Copy, Loader2, Plus } from 'lucide-react';
 import {
   organizationInviteCreateRequestSchema,
+  type CoachDirectoryPerson,
   type OrganizationInviteCreateRequest,
   type OrganizationInviteStatus,
 } from '@repo/contracts';
 import { useUser } from '@/hooks/use-auth';
+import { useCoachAssignments } from '@/hooks/use-coach-assignments';
 import { useOrganizationInvites } from '@/hooks/use-organization-invites';
 import { Button } from '@/components/ui/button';
 import {
@@ -112,10 +114,12 @@ function CreateInviteDialog({
   open,
   onOpenChange,
   canInviteCoaches,
+  coaches,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   canInviteCoaches: boolean;
+  coaches: CoachDirectoryPerson[];
 }) {
   const { createInvite } = useOrganizationInvites();
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
@@ -128,20 +132,26 @@ function CreateInviteDialog({
   } = useForm<OrganizationInviteCreateRequest>({
     resolver: zodResolver(organizationInviteCreateRequestSchema),
     // email '' (not undefined) so reset() clears the input
-    defaultValues: { email: '', targetRole: 'MEMBER' },
+    defaultValues: { email: '', targetRole: 'MEMBER', coachId: undefined },
   });
+  const selectedRole = useWatch({ control, name: 'targetRole' });
 
   const close = (next: boolean) => {
     if (!next) {
       setInviteUrl(null);
-      reset({ email: '', targetRole: 'MEMBER' });
+      reset({ email: '', targetRole: 'MEMBER', coachId: undefined });
     }
     onOpenChange(next);
   };
 
   const onSubmit = async (data: OrganizationInviteCreateRequest) => {
+    const payload: OrganizationInviteCreateRequest = {
+      ...data,
+      coachId:
+        data.targetRole === 'MEMBER' && data.coachId ? data.coachId : undefined,
+    };
     try {
-      const created = await createInvite(data);
+      const created = await createInvite(payload);
       setInviteUrl(created.inviteUrl);
       toast.success(
         data.email ? `Invite emailed to ${data.email}` : 'Invite link created',
@@ -270,6 +280,50 @@ function CreateInviteDialog({
               )}
             </div>
 
+            {canInviteCoaches &&
+              selectedRole === 'MEMBER' &&
+              coaches.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="invite-coach" className="gap-1 text-label-lg">
+                    Assign to Coach
+                    <span className="font-normal text-on-surface-variant">
+                      (optional)
+                    </span>
+                  </Label>
+                  <Controller
+                    control={control}
+                    name="coachId"
+                    render={({ field }) => (
+                      <Select
+                        value={field.value ?? 'none'}
+                        onValueChange={(val) =>
+                          field.onChange(val === 'none' ? undefined : val)
+                        }
+                      >
+                        <SelectTrigger
+                          id="invite-coach"
+                          className={cn(FIELD_INPUT_CLASS, 'w-full')}
+                        >
+                          <SelectValue placeholder="Unassigned" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">Unassigned</SelectItem>
+                          {coaches.map((coach) => (
+                            <SelectItem key={coach.id} value={coach.id}>
+                              {coach.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  <p className="text-body-sm text-on-surface-variant">
+                    Automatically links this member to the selected coach once
+                    they accept.
+                  </p>
+                </div>
+              )}
+
             <DialogFooter className="pt-2">
               <Button
                 type="button"
@@ -297,8 +351,9 @@ function CreateInviteDialog({
   );
 }
 
-function InviteTable() {
+function InviteTable({ coaches }: { coaches: CoachDirectoryPerson[] }) {
   const { invites, isLoading, error } = useOrganizationInvites();
+  const coachNameById = new Map(coaches.map((c) => [c.id, c.name]));
 
   if (isLoading) {
     return <Skeleton className="h-40 rounded-xl" />;
@@ -347,8 +402,15 @@ function InviteTable() {
                       <span className="text-on-surface-variant">Link only</span>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 text-body-sm capitalize text-on-surface-variant">
-                    {invite.targetRole.toLowerCase()}
+                  <td className="px-5 py-3.5 text-body-sm text-on-surface-variant">
+                    <span className="capitalize">
+                      {invite.targetRole.toLowerCase()}
+                    </span>
+                    {invite.coachId && coachNameById.get(invite.coachId) && (
+                      <span className="block text-xs text-muted-foreground">
+                        Coach: {coachNameById.get(invite.coachId)}
+                      </span>
+                    )}
                   </td>
                   <td className="px-5 py-3.5">
                     <span
@@ -380,6 +442,7 @@ function InviteTable() {
 
 export default function TeamInvitesPage() {
   const { user } = useUser();
+  const { coaches } = useCoachAssignments(user?.role === 'ORG_ADMIN');
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
@@ -404,12 +467,13 @@ export default function TeamInvitesPage() {
         </Button>
       </div>
 
-      <InviteTable />
+      <InviteTable coaches={coaches} />
 
       <CreateInviteDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         canInviteCoaches={user?.role === 'ORG_ADMIN'}
+        coaches={coaches}
       />
     </section>
   );

@@ -9,10 +9,11 @@ import { OrganizationStatusGate } from '@/components/organization-status-gate';
 import { OnboardingGate } from '@/components/onboarding-gate';
 import { HabitModalProvider } from '@/components/habits/habit-modal-context';
 import { RoleRouteGuard } from '@/components/role-route-guard';
+import { MobileBottomNav } from '@/components/mobile-bottom-nav';
 import { isRouteActive } from '@/lib/navigation';
 
 // These pages render their own header bar and span the full content width.
-const FULL_BLEED_ROUTES = ['/today', '/dashboard', '/habits'];
+const FULL_BLEED_ROUTES = ['/today', '/dashboard', '/habits', '/goals'];
 
 export default function AuthenticatedLayout({
   children,
@@ -43,7 +44,7 @@ export default function AuthenticatedLayout({
                 <div
                   id="main-content"
                   tabIndex={-1}
-                  className="flex min-h-screen flex-1 flex-col bg-surface outline-none"
+                  className="flex min-h-screen flex-1 flex-col bg-surface pb-20 outline-none md:pb-0"
                 >
                   <RoleRouteGuard>{children}</RoleRouteGuard>
                 </div>
@@ -53,12 +54,13 @@ export default function AuthenticatedLayout({
                   <div
                     id="main-content"
                     tabIndex={-1}
-                    className="mx-auto w-full max-w-7xl flex-1 p-4 outline-none sm:p-6 lg:p-8"
+                    className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 outline-none sm:p-6 lg:p-8 md:pb-8"
                   >
                     <RoleRouteGuard>{children}</RoleRouteGuard>
                   </div>
                 </>
               )}
+              <MobileBottomNav />
             </SidebarInset>
           </SidebarProvider>
         </HabitModalProvider>

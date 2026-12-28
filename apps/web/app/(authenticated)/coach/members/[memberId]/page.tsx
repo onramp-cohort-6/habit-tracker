@@ -21,6 +21,8 @@ import {
   LifeAreaBadge,
   StreakPill,
 } from '@/components/habits/habit-badges';
+import { ISO_WEEKDAYS } from '@/components/habits/frequency-utils';
+import { cn } from '@/lib/utils';
 import {
   Card,
   CardContent,
@@ -57,7 +59,26 @@ export default function CoachMemberDetailPage({
   const [habitTitle, setHabitTitle] = useState('');
   const [habitAreaId, setHabitAreaId] = useState('');
   const [habitFreq, setHabitFreq] = useState<FrequencyType>('DAILY');
+  const [habitTarget, setHabitTarget] = useState(3);
+  const [habitDays, setHabitDays] = useState<number[]>([1, 3, 5]);
   const [savingHabit, setSavingHabit] = useState(false);
+
+  const toggleHabitDay = (dayValue: number) => {
+    setHabitDays((prev) => {
+      if (prev.includes(dayValue)) {
+        return prev.length > 1 ? prev.filter((d) => d !== dayValue) : prev;
+      }
+      return [...prev, dayValue].sort((a, b) => a - b);
+    });
+  };
+
+  const resetHabitDialog = () => {
+    setHabitTitle('');
+    setHabitFreq('DAILY');
+    setHabitTarget(3);
+    setHabitDays([1, 3, 5]);
+    setAddHabitGoal(null);
+  };
 
   const handleAddHabit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,13 +92,13 @@ export default function CoachMemberDetailPage({
           ? {
               ...base,
               frequencyType: 'X_PER_WEEK' as const,
-              frequencyConfig: { target: 3 },
+              frequencyConfig: { target: habitTarget },
             }
           : habitFreq === 'CUSTOM_DAYS'
             ? {
                 ...base,
                 frequencyType: 'CUSTOM_DAYS' as const,
-                frequencyConfig: { days: [1, 3, 5] },
+                frequencyConfig: { days: habitDays },
               }
             : {
                 ...base,
@@ -86,8 +107,7 @@ export default function CoachMemberDetailPage({
               };
       await addHabit(addHabitGoal.id, freqPayload);
       toast.success('Habit added to goal.');
-      setHabitTitle('');
-      setAddHabitGoal(null);
+      resetHabitDialog();
     } catch (err) {
       toast.error(
         err instanceof ApiError ? err.message : 'Could not add habit.',
@@ -368,7 +388,7 @@ export default function CoachMemberDetailPage({
 
       <Dialog
         open={addHabitGoal !== null}
-        onOpenChange={(next) => !next && setAddHabitGoal(null)}
+        onOpenChange={(next) => !next && resetHabitDialog()}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -401,13 +421,72 @@ export default function CoachMemberDetailPage({
             >
               <option value="DAILY">Daily</option>
               <option value="WEEKDAYS">Weekdays</option>
-              <option value="X_PER_WEEK">3x per week</option>
-              <option value="CUSTOM_DAYS">Mon / Wed / Fri</option>
+              <option value="X_PER_WEEK">X per week</option>
+              <option value="CUSTOM_DAYS">Custom days</option>
             </select>
+            {habitFreq === 'X_PER_WEEK' && (
+              <div className="flex items-center justify-between rounded border border-outline-variant px-3 py-2">
+                <span className="text-sm text-muted-foreground">
+                  Times per week
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Decrease target per week"
+                    onClick={() =>
+                      setHabitTarget((val) => Math.max(1, val - 1))
+                    }
+                    className="size-7 cursor-pointer rounded border border-outline-variant text-sm font-semibold hover:bg-muted"
+                  >
+                    −
+                  </button>
+                  <span className="w-6 text-center font-mono text-sm tabular-nums">
+                    {habitTarget}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase target per week"
+                    onClick={() =>
+                      setHabitTarget((val) => Math.min(7, val + 1))
+                    }
+                    className="size-7 cursor-pointer rounded border border-outline-variant text-sm font-semibold hover:bg-muted"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            )}
+            {habitFreq === 'CUSTOM_DAYS' && (
+              <div
+                className="flex flex-wrap gap-1.5"
+                role="group"
+                aria-label="Select days"
+              >
+                {ISO_WEEKDAYS.map((day) => {
+                  const selected = habitDays.includes(day.value);
+                  return (
+                    <button
+                      key={day.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleHabitDay(day.value)}
+                      className={cn(
+                        'cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                        selected
+                          ? 'bg-primary text-on-primary'
+                          : 'border border-outline-variant text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {day.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <DialogFooter className="gap-2">
               <button
                 type="button"
-                onClick={() => setAddHabitGoal(null)}
+                onClick={resetHabitDialog}
                 className="cursor-pointer rounded border border-outline-variant px-4 py-2 text-sm"
               >
                 Cancel

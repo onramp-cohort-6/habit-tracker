@@ -17,6 +17,7 @@ import { HabitModal } from './habit-modal';
 
 interface HabitModalContextValue {
   openCreateModal: () => void;
+  openCreateModalForGoal: (goalId: string) => void;
   openEditModal: (habit: HabitResponse) => void;
   closeModal: () => void;
 }
@@ -28,20 +29,30 @@ export function HabitModalProvider({ children }: { children: ReactNode }) {
   const { goals } = useGoals({ scope: 'current' });
   const [open, setOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<HabitResponse | null>(null);
+  const [defaultGoalId, setDefaultGoalId] = useState<string | null>(null);
 
   const openCreateModal = useCallback(() => {
     setEditingHabit(null);
+    setDefaultGoalId(null);
+    setOpen(true);
+  }, []);
+
+  const openCreateModalForGoal = useCallback((goalId: string) => {
+    setEditingHabit(null);
+    setDefaultGoalId(goalId);
     setOpen(true);
   }, []);
 
   const openEditModal = useCallback((habit: HabitResponse) => {
     setEditingHabit(habit);
+    setDefaultGoalId(null);
     setOpen(true);
   }, []);
 
   const closeModal = useCallback(() => {
     setOpen(false);
     setEditingHabit(null);
+    setDefaultGoalId(null);
   }, []);
 
   const handleSave = useCallback(
@@ -66,8 +77,13 @@ export function HabitModalProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ openCreateModal, openEditModal, closeModal }),
-    [openCreateModal, openEditModal, closeModal],
+    () => ({
+      openCreateModal,
+      openCreateModalForGoal,
+      openEditModal,
+      closeModal,
+    }),
+    [openCreateModal, openCreateModalForGoal, openEditModal, closeModal],
   );
 
   return (
@@ -76,6 +92,7 @@ export function HabitModalProvider({ children }: { children: ReactNode }) {
       <HabitModal
         open={open}
         editingHabit={editingHabit}
+        defaultGoalId={defaultGoalId}
         lifeAreas={lifeAreas}
         goals={goals}
         onClose={closeModal}

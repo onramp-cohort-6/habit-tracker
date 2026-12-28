@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Search, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -43,6 +43,10 @@ export default function HabitsPage() {
   const areaFilterId = lifeAreas.some((area) => area.id === selectedAreaId)
     ? selectedAreaId
     : undefined;
+  const [selectedGoalId, setSelectedGoalId] = useState<string>('ALL');
+  const [sourceFilter, setSourceFilter] = useState<
+    'ALL' | 'PERSONAL' | 'COACH'
+  >('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -66,8 +70,45 @@ export default function HabitsPage() {
   const archivedCounts = useHabits({ archived: true });
 
   const currentList = statusFilter === 'active' ? activeList : archivedList;
-  const habits = currentList.habits;
-  const todayLabel = formatLongDate(getLocalTodayIso());
+  const rawHabits = useMemo(() => currentList.habits, [currentList.habits]);
+  const goalOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of rawHabits) {
+      if (h.goalId && h.goalTitle && !map.has(h.goalId)) {
+        map.set(h.goalId, h.goalTitle);
+      }
+    }
+    return [...map.entries()];
+  }, [rawHabits]);
+  const hasCoachHabits = rawHabits.some((h) => h.coachId !== null);
+  const effectiveGoalFilter =
+    selectedGoalId !== 'ALL' &&
+    goalOptions.some(([id]) => id === selectedGoalId)
+      ? selectedGoalId
+      : 'ALL';
+  const effectiveSourceFilter = hasCoachHabits ? sourceFilter : 'ALL';
+  const habits = useMemo(
+    () =>
+      rawHabits.filter((h) => {
+        if (effectiveGoalFilter !== 'ALL' && h.goalId !== effectiveGoalFilter) {
+          return false;
+        }
+        if (effectiveSourceFilter === 'PERSONAL' && h.coachId !== null) {
+          return false;
+        }
+        if (effectiveSourceFilter === 'COACH' && h.coachId === null) {
+          return false;
+        }
+        return true;
+      }),
+    [rawHabits, effectiveGoalFilter, effectiveSourceFilter],
+  );
+  const hasActiveFilters =
+    Boolean(areaFilterId) ||
+    Boolean(searchQuery.trim()) ||
+    effectiveGoalFilter !== 'ALL' ||
+    effectiveSourceFilter !== 'ALL';
+  const todayLabel = formatLongDate(getLocalTodayIso(user?.timezone));
 
   const handleToggleArchive = async (habit: HabitResponse) => {
     try {
@@ -180,19 +221,52 @@ export default function HabitsPage() {
             </div>
           </div>
 
-          <div className="relative flex w-64 items-center">
-            <Search
-              className="pointer-events-none absolute left-3 h-[18px] w-[18px] text-on-surface-variant"
-              aria-hidden
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search habits..."
-              aria-label="Search habits"
-              className="w-full rounded border border-outline-variant bg-surface-container-lowest py-2 pr-3.5 pl-10 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-            />
+          <div className="flex flex-wrap items-center gap-2.5">
+            {goalOptions.length > 0 && (
+              <select
+                aria-label="Filter by goal"
+                value={effectiveGoalFilter}
+                onChange={(e) => setSelectedGoalId(e.target.value)}
+                className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
+              >
+                <option value="ALL">All goals</option>
+                {goalOptions.map(([id, title]) => (
+                  <option key={id} value={id}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+            )}
+            {hasCoachHabits && (
+              <select
+                aria-label="Filter by source"
+                value={effectiveSourceFilter}
+                onChange={(e) =>
+                  setSourceFilter(
+                    e.target.value as 'ALL' | 'PERSONAL' | 'COACH',
+                  )
+                }
+                className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
+              >
+                <option value="ALL">All sources</option>
+                <option value="PERSONAL">Personal</option>
+                <option value="COACH">Coach-assigned</option>
+              </select>
+            )}
+            <div className="relative flex w-64 items-center">
+              <Search
+                className="pointer-events-none absolute left-3 h-[18px] w-[18px] text-on-surface-variant"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search habits..."
+                aria-label="Search habits"
+                className="w-full rounded border border-outline-variant bg-surface-container-lowest py-2 pr-3.5 pl-10 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+              />
+            </div>
           </div>
         </div>
 
@@ -228,16 +302,34 @@ export default function HabitsPage() {
               <p className="font-body text-body-sm text-on-surface-variant">
                 Try adjusting your filters or create a new habit to get started.
               </p>
-              {statusFilter === 'active' && (
-                <button
-                  type="button"
-                  onClick={openCreateModal}
-                  className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded bg-primary px-4 py-2 text-on-primary hover:opacity-90"
-                >
-                  <Plus className="h-[18px] w-[18px]" aria-hidden />
-                  <span className="font-body text-label-lg">Create Habit</span>
-                </button>
-              )}
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAreaId(undefined);
+                      setSelectedGoalId('ALL');
+                      setSourceFilter('ALL');
+                      setSearchQuery('');
+                    }}
+                    className="cursor-pointer rounded border border-outline-variant bg-surface-container-lowest px-4 py-2 font-body text-label-lg text-on-surface hover:bg-surface-container-low"
+                  >
+                    Clear filters
+                  </button>
+                )}
+                {statusFilter === 'active' && (
+                  <button
+                    type="button"
+                    onClick={openCreateModal}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded bg-primary px-4 py-2 text-on-primary hover:opacity-90"
+                  >
+                    <Plus className="h-[18px] w-[18px]" aria-hidden />
+                    <span className="font-body text-label-lg">
+                      Create Habit
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <table className="w-full border-collapse text-left">
