@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import {
   goalCreateRequestSchema,
   type GoalCreateRequest,
+  type GoalMutationResponse,
   type GoalResponse,
 } from '@repo/contracts';
 import {
@@ -24,7 +25,10 @@ function GoalModalForm({
   onClose,
 }: {
   editingGoal: GoalResponse | null;
-  onSave: (body: GoalCreateRequest, editingId?: string) => Promise<void>;
+  onSave: (
+    body: GoalCreateRequest,
+    editingId?: string,
+  ) => Promise<GoalMutationResponse>;
   onClose: () => void;
 }) {
   const {
@@ -41,14 +45,20 @@ function GoalModalForm({
 
   const onSubmit = async (values: GoalCreateRequest) => {
     try {
-      await onSave(
+      const result = await onSave(
         {
           title: values.title,
           description: values.description?.trim() || null,
         },
         editingGoal?.id,
       );
-      toast.success(editingGoal ? 'Goal updated.' : 'Goal created.');
+      toast.success(
+        result.refreshQueued
+          ? 'Refreshing your suggestions…'
+          : editingGoal
+            ? 'Goal updated.'
+            : 'Goal created.',
+      );
       onClose();
     } catch (err) {
       toast.error(
@@ -122,7 +132,10 @@ export function GoalModal({
   open: boolean;
   editingGoal: GoalResponse | null;
   onClose: () => void;
-  onSave: (body: GoalCreateRequest, editingId?: string) => Promise<void>;
+  onSave: (
+    body: GoalCreateRequest,
+    editingId?: string,
+  ) => Promise<GoalMutationResponse>;
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>

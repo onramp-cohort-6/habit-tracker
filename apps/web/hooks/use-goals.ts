@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import useSWR, { mutate as globalMutate } from 'swr';
+import { useUser } from '@/hooks/use-auth';
 import { apiPatch, apiPost, apiPut, type ApiError } from '@/lib/api';
 import type {
   GoalArchiveRequest,
@@ -26,7 +27,30 @@ export function revalidateGoalCaches() {
   );
 }
 
+function revalidateAfterGoalMutation(refreshQueued: boolean, userId?: string) {
+  revalidateGoalCaches();
+  void globalMutate(
+    (key) =>
+      Array.isArray(key) &&
+      key[0] === '/profile' &&
+      (!userId || key[1] === userId),
+    undefined,
+    { revalidate: true },
+  );
+  if (refreshQueued) {
+    void globalMutate(
+      (key) =>
+        Array.isArray(key) &&
+        key[0] === '/ai/recommendations' &&
+        (!userId || key[1] === userId),
+      undefined,
+      { revalidate: true },
+    );
+  }
+}
+
 export function useGoals(options: UseGoalsOptions = {}) {
+  const { user } = useUser();
   const params = new URLSearchParams();
   if (options.archived) params.set('archived', 'true');
   if (options.organizationId)
@@ -40,19 +64,22 @@ export function useGoals(options: UseGoalsOptions = {}) {
     key,
   );
 
-  const createGoal = useCallback(async (body: GoalCreateRequest) => {
-    const result = await apiPost<GoalMutationResponse>('/goals', body);
-    revalidateGoalCaches();
-    return result;
-  }, []);
+  const createGoal = useCallback(
+    async (body: GoalCreateRequest) => {
+      const result = await apiPost<GoalMutationResponse>('/goals', body);
+      revalidateAfterGoalMutation(result.refreshQueued, user?.id);
+      return result;
+    },
+    [user?.id],
+  );
 
   const updateGoal = useCallback(
     async (id: string, body: GoalUpdateRequest) => {
       const result = await apiPut<GoalMutationResponse>(`/goals/${id}`, body);
-      revalidateGoalCaches();
+      revalidateAfterGoalMutation(result.refreshQueued, user?.id);
       return result;
     },
-    [],
+    [user?.id],
   );
 
   const setGoalArchived = useCallback(
@@ -61,10 +88,10 @@ export function useGoals(options: UseGoalsOptions = {}) {
         `/goals/${id}/archive`,
         body,
       );
-      revalidateGoalCaches();
+      revalidateAfterGoalMutation(result.refreshQueued, user?.id);
       return result;
     },
-    [],
+    [user?.id],
   );
 
   return {

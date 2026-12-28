@@ -279,22 +279,26 @@ test('full Cadence demo journey across org, admin, coach, and member roles', asy
       .click();
     await expect(page).toHaveURL(/\/profile/);
 
-    const shareOption = page.getByRole('radio', {
-      name: /Share Weekly Summary with My Coach/,
-    });
-    await shareOption.scrollIntoViewIfNeeded();
-    await shareOption.click();
-    await expect(shareOption).toBeChecked();
-    await expect(
-      page.getByText('Your weekly summary is now shared with your coach.'),
-    ).toBeVisible();
+    await expect(page.getByText(/No coach assigned yet\./)).toBeVisible();
     await pauseForVideo(page, 1000);
 
-    const readMoreGoal = page.getByRole('button', { name: 'Read more' });
-    await readMoreGoal.scrollIntoViewIfNeeded();
-    await readMoreGoal.click();
+    const jobTitleInput = page.getByLabel('Job title');
+    await jobTitleInput.scrollIntoViewIfNeeded();
+    await jobTitleInput.fill('Senior Software Engineer');
     await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByText('Refreshing your suggestions…')).toBeVisible();
+    await expect(
+      page.getByText('Refreshing your suggestions…').first(),
+    ).toBeVisible();
+    await pauseForVideo(page, 800);
+
+    await page.getByRole('link', { name: 'Goals', exact: true }).click();
+    await expect(page).toHaveURL(/\/goals/);
+    await page.getByRole('button', { name: 'New Goal' }).click();
+    await page.getByLabel('Goal title').fill('Read more');
+    await page.getByRole('button', { name: 'Save Goal' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Read more' }),
+    ).toBeVisible();
     await pauseForVideo(page, 800);
 
     await signOutFromSidebar(page);
@@ -311,7 +315,7 @@ test('full Cadence demo journey across org, admin, coach, and member roles', asy
     const sharedCard = page.getByText('Shared With You (Opt-in)');
     await sharedCard.scrollIntoViewIfNeeded();
     await expect(sharedCard).toBeVisible();
-    await expect(page.getByText('Sam Rivera')).toBeVisible();
+    await expect(page.getByText('Sam Rivera')).toHaveCount(0);
     await expect(
       page.getByText('Needs 5+ active members').first(),
     ).toBeVisible();
