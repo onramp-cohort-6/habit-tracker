@@ -57,15 +57,27 @@ function TodayContent() {
     archived: false,
   });
 
-  const todayIso = getLocalTodayIso();
+  const todayIso = useMemo(
+    () => getLocalTodayIso(user?.timezone),
+    [user?.timezone],
+  );
   const paramDate = searchParams.get('date');
   const validParamDate =
     paramDate && ISO_DATE_RE.test(paramDate) && paramDate <= todayIso
       ? paramDate
       : todayIso;
 
-  const [selectedDate, setSelectedDate] =
-    useState<IsoDateString>(validParamDate);
+  const [pendingDate, setPendingDate] = useState<{
+    forToday: IsoDateString;
+    forParam: string | null;
+    value: IsoDateString;
+  } | null>(null);
+  const selectedDate =
+    pendingDate &&
+    pendingDate.forToday === todayIso &&
+    pendingDate.forParam === paramDate
+      ? pendingDate.value
+      : validParamDate;
   const [sourceFilter, setSourceFilter] = useState<string>('ALL');
   const [collapsedAreaIds, setCollapsedAreaIds] = useState<
     Record<string, boolean>
@@ -94,7 +106,7 @@ function TodayContent() {
 
   const changeDate = (nextDate: IsoDateString) => {
     const clamped = nextDate > todayIso ? todayIso : nextDate;
-    setSelectedDate(clamped);
+    setPendingDate({ forToday: todayIso, forParam: paramDate, value: clamped });
     setOpenMenuId(null);
     router.replace(clamped === todayIso ? '/today' : `/today?date=${clamped}`, {
       scroll: false,
