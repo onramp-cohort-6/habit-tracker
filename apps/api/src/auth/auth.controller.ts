@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   Res,
   Req,
@@ -19,10 +20,12 @@ import {
   sessionCookieOptions,
 } from './session.constants';
 import {
+  accountSettingsUpdateRequestSchema,
   magicLinkRequestSchema,
   magicLinkVerifyRequestSchema,
   registerOrganizationRequestSchema,
   registerRequestSchema,
+  type AccountSettingsUpdateRequest,
   type LogoutResponse,
   type MagicLinkRequest,
   type MagicLinkResponse,
@@ -111,5 +114,14 @@ export class AuthController {
   @Get('me')
   getCurrentUser(@CurrentUser() user: User): Promise<UserResponse> {
     return this.authService.getCurrentUser(user);
+  }
+
+  @Patch('me')
+  updateSettings(
+    @CurrentUser() user: User,
+    @Body(new ZodValidationPipe(accountSettingsUpdateRequestSchema))
+    body: AccountSettingsUpdateRequest,
+  ): Promise<UserResponse> {
+    return this.authService.updateSettings(user, body);
   }
 }

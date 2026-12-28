@@ -120,7 +120,7 @@ describe('OllamaAiCoachProvider', () => {
       generate: () =>
         provider.generateHabitAdjustment({
           title: 'Read 30 pages',
-          frequency: { frequencyType: 'DAILY', frequencyConfig: {} },
+          frequency: { frequencyType: 'DAILY' },
           missedScheduledCount: 3,
           missRate: 43,
           stressLevel: null,
@@ -130,7 +130,6 @@ describe('OllamaAiCoachProvider', () => {
         suggestedTitle: 'Read 15 pages',
         frequency: {
           frequencyType: 'WEEKDAYS',
-          frequencyConfig: {},
         },
         rationale: 'Halving the target keeps momentum manageable.',
       },

@@ -291,7 +291,7 @@ describe('HabitAdjustmentsService', () => {
 
       expect(provider.generateHabitAdjustment).toHaveBeenCalledWith({
         title: 'Read 30 pages',
-        frequency: { frequencyType: 'DAILY', frequencyConfig: {} },
+        frequency: { frequencyType: 'DAILY' },
         missedScheduledCount: 3,
         missRate: 43,
         stressLevel: 7,

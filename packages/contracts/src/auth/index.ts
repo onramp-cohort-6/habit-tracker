@@ -9,3 +9,4 @@ export * from './register.response';
 export * from './dev-account.response';
 export * from './dev-account-list.response';
 export * from './dev-login.request';
+export * from './account-settings-update.request';

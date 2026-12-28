@@ -125,4 +125,62 @@ describe('AuthService', () => {
       expect(sessionService.createSession).not.toHaveBeenCalled();
     });
   });
+
+  describe('updateSettings', () => {
+    it('updates timezone and returns the current user for an org member', async () => {
+      prisma.user.update.mockResolvedValue({
+        ...user,
+        timezone: 'Pacific/Kiritimati',
+      });
+      prisma.user.findUniqueOrThrow.mockResolvedValue({
+        ...user,
+        timezone: 'Pacific/Kiritimati',
+        organization: null,
+      });
+      prisma.organizationMembership.findMany.mockResolvedValue([]);
+
+      const result = await service.updateSettings(user as never, {
+        timezone: 'Pacific/Kiritimati',
+      });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: user.id },
+        data: { timezone: 'Pacific/Kiritimati' },
+      });
+      expect(result.timezone).toBe('Pacific/Kiritimati');
+    });
+
+    it('updates timezone for a SUPER_ADMIN without an organization', async () => {
+      const superAdmin = {
+        ...user,
+        role: 'SUPER_ADMIN' as const,
+        organizationId: null,
+      };
+      prisma.user.update.mockResolvedValue({
+        ...superAdmin,
+        timezone: 'Asia/Beirut',
+      });
+      prisma.user.findUniqueOrThrow.mockResolvedValue({
+        ...superAdmin,
+        timezone: 'Asia/Beirut',
+        organization: null,
+      });
+
+      const result = await service.updateSettings(superAdmin as never, {
+        timezone: 'Asia/Beirut',
+      });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: superAdmin.id },
+        data: { timezone: 'Asia/Beirut' },
+      });
+      expect(result).toMatchObject({
+        role: 'SUPER_ADMIN',
+        organizationId: null,
+        organization: null,
+        memberships: [],
+        timezone: 'Asia/Beirut',
+      });
+    });
+  });
 });

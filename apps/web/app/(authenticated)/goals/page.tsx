@@ -71,16 +71,23 @@ export default function GoalsPage() {
 
   const handleSave = async (body: GoalCreateRequest, editingId?: string) => {
     if (editingId) {
-      await updateGoal(editingId, body);
-    } else {
-      await createGoal(body);
+      return updateGoal(editingId, body);
     }
+    return createGoal(body);
   };
 
   const handleToggleArchive = async (goal: GoalResponse) => {
     try {
-      await setGoalArchived(goal.id, { isArchived: !goal.isArchived });
-      toast.success(goal.isArchived ? 'Goal restored.' : 'Goal archived.');
+      const result = await setGoalArchived(goal.id, {
+        isArchived: !goal.isArchived,
+      });
+      toast.success(
+        result.refreshQueued
+          ? 'Refreshing your suggestions…'
+          : goal.isArchived
+            ? 'Goal restored.'
+            : 'Goal archived.',
+      );
     } catch (err) {
       toast.error(
         err instanceof ApiError ? err.message : 'Could not update goal.',

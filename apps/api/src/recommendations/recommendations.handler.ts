@@ -12,10 +12,7 @@ import {
   AI_COACH_PROVIDER,
   type AiCoachProvider,
 } from '../ai-coaching/ai-coach.provider';
-import {
-  normalizeHabitFrequency,
-  toFrequencyConfigJson,
-} from '../habits/habit-mapper';
+import { toFrequencyConfigJson } from '../habits/habit-mapper';
 import {
   buildRecommendationContext,
   DISMISSED_LOOKBACK_MS,
@@ -164,9 +161,7 @@ export class RecommendationsHandler {
           title: suggestion.title,
           rationale: suggestion.rationale,
           suggestedFrequencyType: suggestion.frequency.frequencyType,
-          suggestedFrequencyConfig: toFrequencyConfigJson(
-            normalizeHabitFrequency(suggestion.frequency),
-          ),
+          suggestedFrequencyConfig: toFrequencyConfigJson(suggestion.frequency),
         }));
       });
       await tx.aiRecommendation.updateMany({

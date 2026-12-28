@@ -1,10 +1,11 @@
 'use client';
 
-import useSWR, { type KeyedMutator } from 'swr';
+import useSWR, { useSWRConfig, type KeyedMutator } from 'swr';
 import { useCallback, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { apiPost, ApiError } from '@/lib/api';
+import { apiPatch, apiPost, ApiError } from '@/lib/api';
 import type {
+  AccountSettingsUpdateRequest,
   LogoutResponse,
   MagicLinkRequest,
   MagicLinkResponse,
@@ -68,6 +69,7 @@ export function useUser(options: UseUserOptions = {}): UseUserReturn {
 
 export function useAuth() {
   const { mutate } = useUser();
+  const { mutate: mutateCache } = useSWRConfig();
 
   const requestMagicLink = useCallback(async (data: MagicLinkRequest) => {
     return apiPost<MagicLinkResponse>('/auth/magic-link', data);
@@ -96,6 +98,23 @@ export function useAuth() {
     [mutate],
   );
 
+  const updateSettings = useCallback(
+    async (data: AccountSettingsUpdateRequest) => {
+      const updated = await apiPatch<UserResponse>('/auth/me', data);
+      await mutate(updated, { revalidate: false });
+      void mutateCache(
+        (key) =>
+          (typeof key === 'string' &&
+            (key.startsWith('/check-ins') || key.startsWith('/dashboard'))) ||
+          (Array.isArray(key) && key[0] === '/profile'),
+        undefined,
+        { revalidate: true },
+      );
+      return updated;
+    },
+    [mutate, mutateCache],
+  );
+
   const logout = useCallback(async () => {
     await apiPost<LogoutResponse>('/auth/logout');
     mutate();
@@ -106,6 +125,7 @@ export function useAuth() {
     register,
     registerOrganization,
     verifyMagicLink,
+    updateSettings,
     logout,
   };
 }

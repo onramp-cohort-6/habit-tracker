@@ -13,18 +13,16 @@ This document tracks the remaining gaps and docs-vs-code discrepancies as of com
   - [life-areas.controller.ts](../apps/api/src/habits/life-areas.controller.ts) currently exposes only `GET /life-areas`.
   - `packages/contracts/src/life-areas/` has no create or archive schemas.
   - There is no web UI to add or archive private life areas.
-- **Settings Page (`/settings`)**
-  - Listed in [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md#turborepo-monorepo-layout-bootcamp-starter-skeleton) and linked from [app-sidebar.tsx](../apps/web/components/app-sidebar.tsx).
-  - [settings/page.tsx](<../apps/web/app/(authenticated)/settings/page.tsx>) is still a `"Coming Soon"` placeholder.
+- **Settings Page (`/settings`) — Closed (`OHT-39`)**
+  - Implemented in [settings/page.tsx](<../apps/web/app/(authenticated)/settings/page.tsx>) with read-only account details (name, email, role, organization), IANA timezone editor (`PATCH /auth/me`), Today page timezone sync, and sign out, covered by [settings.spec.ts](../apps/web/e2e/settings.spec.ts).
 - **Weekly Scheduled AI Program Insights**
   - [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md#trigger--lifecycle-rules-for-all-5-ai-features) specifies _"Weekly org schedule or Coach 'Generate Summary' (rate-limited)"_.
   - [program-insights.service.ts](../apps/api/src/program-insights/program-insights.service.ts) implements the rate-limited on-demand `POST /ai/program-insights/generate` endpoint, but unlike `weekly-insights` and `habit-adjustments`, there is no BullMQ weekly scheduler for organization program insights.
 - **`FULL_HABITS` Sharing Scope**
   - Documented in [02-multi-tenancy-and-privacy.md](./02-multi-tenancy-and-privacy.md#member-sharing-consent) and defined in [schema.prisma](../packages/database/prisma/schema.prisma) plus RLS policies.
   - Explicitly not offered yet in [sharing-scope.schema.ts](../packages/contracts/src/sharing-consent/sharing-scope.schema.ts). Only `NONE` and `SUMMARY_ONLY` are surfaced in the UI and [organization-dashboard.service.ts](../apps/api/src/dashboard/organization-dashboard.service.ts).
-- **Split Habits & Goals from Profile Tabs**
-  - [profile-editor.tsx](../apps/web/components/profile/profile-editor.tsx) currently combines personal profile details (`About you`, phone number, bio, and coach visibility) with goals (`GoalFields`) and wellbeing inputs in a single `/profile` view.
-  - Split habits and goals out from the profile tabs so personal account/profile details are separated from habit and goal management (also foundational for multi-coach goals in Section 2).
+- **Split Habits & Goals from Profile Tabs — Closed (`OHT-40`)**
+  - `/profile` ([profile-editor.tsx](../apps/web/components/profile/profile-editor.tsx)) now edits personal details, wellbeing context, and coach visibility only (never sending `goals` on `PUT /profile`), while `/goals` manages goals and `/habits` stays dedicated to habits. The 3-step onboarding flow keeps goal selection.
 
 ---
 
@@ -68,17 +66,17 @@ Application-layer `organizationId` filtering (Layer 1) is in place, but PostgreS
 
 [member-journey.spec.ts](../apps/web/e2e/member-journey.spec.ts) covers the new-member journey (personal signup → Mailpit magic link → onboarding → accept suggestion → check-in → dashboard). Two Playwright E2E specs listed in [06-repo-structure-and-risks.md](./06-repo-structure-and-risks.md#testing-strategy-tdd--80-coverage-target) are not yet present in `apps/web/e2e/`:
 
-- [ ] Profile change (`stressLevel` / `goals` / `jobTitle`) triggering recommendation auto-refresh in the UI.
-- [ ] Organization coach login verifying the anonymised aggregate view with zero private member leakage.
+- [x] Profile change (`stressLevel` / `goals` / `jobTitle`) triggering recommendation auto-refresh in the UI ([suggestions-refresh.spec.ts](../apps/web/e2e/suggestions-refresh.spec.ts)).
+- [x] Organization coach login verifying the anonymised aggregate view with zero private member leakage ([coach-privacy.spec.ts](../apps/web/e2e/coach-privacy.spec.ts)).
 
 ---
 
-## 5. Minor Cleanup & Docs-vs-Code Drift
+## 5. Minor Cleanup & Docs-vs-Code Drift (Closed — `OHT-38`)
 
-- **Duplicate frequency schemas**: [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md#shared-contracts-and-handoffs) notes keeping one shared frequency contract, but both [frequency.schema.ts](../packages/contracts/src/habits/frequency.schema.ts) (`frequencyConfig: null | optional`) and [habit-frequency.schema.ts](../packages/contracts/src/habits/habit-frequency.schema.ts) (`frequencyConfig: {}`) exist side-by-side.
-- **Unchecked open items in [Docs/README.md](./README.md#design-decisions--open-items)**: Both _Habit Adjustment Rule_ and _Sharing with Coach_ remain unchecked even though both are implemented ([adjustment-evaluator.ts](../apps/api/src/habit-adjustments/adjustment-evaluator.ts) uses 3 missed scheduled days in 7d or `< 40%` over 14d; sharing is all-or-nothing `NONE` vs. `SUMMARY_ONLY`).
-- **Stale database name**: [01-system-architecture.md](./01-system-architecture.md#docker-compose-infrastructure) says `POSTGRES_DB: cadence`, while [docker-compose.yml](../docker-compose.yml) uses `bootcamp_starter`.
-- **Stale provisional labels**: [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md#shared-contracts-and-handoffs) still refers to the `HabitAdjustment` and `ProgramInsight` contracts as provisional even though both features are implemented.
+- [x] **Duplicate frequency schemas**: Consolidated into a single [frequency.schema.ts](../packages/contracts/src/habits/frequency.schema.ts) (`frequencySchema` / `Frequency`) and removed `habit-frequency.schema.ts`. `DAILY`/`WEEKDAYS` accept `null`, omitted, or `{}`, and `habit-mapper.ts` parses legacy stored shapes (including `{ timesPerWeek }` and duplicate/unsorted `days`).
+- [x] **Unchecked open items in [Docs/README.md](./README.md#design-decisions--open-items)**: Ticked both _Habit Adjustment Rule_ and _Sharing with Coach_ and recorded the implemented rules from [adjustment-evaluator.ts](../apps/api/src/habit-adjustments/adjustment-evaluator.ts) and [sharing-scope.schema.ts](../packages/contracts/src/sharing-consent/sharing-scope.schema.ts).
+- [x] **Stale database name**: Updated [01-system-architecture.md](./01-system-architecture.md#docker-compose-infrastructure) from `POSTGRES_DB: cadence` to `POSTGRES_DB: bootcamp_starter` to match [docker-compose.yml](../docker-compose.yml).
+- [x] **Stale provisional labels**: Removed provisional/placeholder labels for `HabitAdjustment` and `ProgramInsight` in [05-ai-ollama-architecture.md](./05-ai-ollama-architecture.md#shared-contracts-and-handoffs) and updated it to reference `frequencySchema`.
 
 ---
 

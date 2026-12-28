@@ -7,7 +7,11 @@ import { SESSION_COOKIE_NAME } from './session.constants';
 
 describe('AuthController', () => {
   let controller: AuthController;
-  const authService = { verifyMagicLink: jest.fn(), logout: jest.fn() };
+  const authService = {
+    verifyMagicLink: jest.fn(),
+    logout: jest.fn(),
+    updateSettings: jest.fn(),
+  };
   const response = { cookie: jest.fn(), clearCookie: jest.fn() };
 
   beforeEach(async () => {
@@ -39,5 +43,20 @@ describe('AuthController', () => {
       's1',
       expect.objectContaining({ httpOnly: true, sameSite: 'lax' }),
     );
+  });
+
+  it('delegates account settings updates to authService', async () => {
+    const caller = { id: 'user-1' };
+    const updated = { id: 'user-1', timezone: 'Asia/Beirut' };
+    authService.updateSettings.mockResolvedValue(updated);
+
+    const result = await controller.updateSettings(caller as never, {
+      timezone: 'Asia/Beirut',
+    });
+
+    expect(result).toEqual(updated);
+    expect(authService.updateSettings).toHaveBeenCalledWith(caller, {
+      timezone: 'Asia/Beirut',
+    });
   });
 });

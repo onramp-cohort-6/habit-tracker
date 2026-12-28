@@ -40,12 +40,19 @@ export const PROFILE_STEPS = [
   },
 ] as const;
 
-export function RefreshNotice() {
+export type ProfileDetailsFields = Omit<OnboardingCompleteRequest, 'goals'>;
+
+export function RefreshNotice({
+  profilePage = false,
+}: {
+  profilePage?: boolean;
+}) {
   return (
     <p className="flex items-start gap-2 rounded-lg bg-primary-100 p-4 text-sm leading-relaxed text-on-primary-container">
       <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-      Updating your job, goals, or stress level automatically refreshes your AI
-      habit suggestions.
+      {profilePage
+        ? 'Updating your job title or stress level here — or editing your goals on the Goals page — automatically refreshes your AI habit suggestions.'
+        : 'Updating your job, goals, or stress level automatically refreshes your AI habit suggestions.'}
     </p>
   );
 }
@@ -62,7 +69,7 @@ export function AboutFields() {
   const {
     register,
     formState: { errors },
-  } = useFormContext<OnboardingCompleteRequest>();
+  } = useFormContext<ProfileDetailsFields>();
   return (
     <div className="grid gap-5 sm:grid-cols-2">
       <FormField
@@ -196,7 +203,7 @@ export function WellbeingFields() {
     register,
     control,
     formState: { errors, isSubmitting },
-  } = useFormContext<OnboardingCompleteRequest>();
+  } = useFormContext<ProfileDetailsFields>();
   return (
     <div className="space-y-6">
       <Controller

@@ -231,6 +231,56 @@ describe('ProfilesService', () => {
     },
   );
 
+  it('does not touch Goal rows or profile goals when saving profile details without goals', async () => {
+    expect(
+      await service.update(user, {
+        bio: 'New bio',
+        phoneNumber: '+15551234',
+        jobTitle: 'Designer',
+        stressLevel: 4,
+      }),
+    ).toMatchObject({
+      refreshQueued: false,
+    });
+    expect(tx.goal.findMany).not.toHaveBeenCalled();
+    expect(tx.goal.updateMany).not.toHaveBeenCalled();
+    expect(tx.goal.create).not.toHaveBeenCalled();
+    expect(tx.userProfile.upsert.mock.lastCall![0].update).not.toHaveProperty(
+      'goals',
+    );
+    expect(jobs.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('preserves existing profile goals when jobTitle and stressLevel change without goals', async () => {
+    const hash = computeTriggerHash({
+      jobTitle: 'Staff Engineer',
+      goals: profile.goals,
+      stressLevel: 2,
+    });
+    expect(
+      await service.update(user, {
+        jobTitle: 'Staff Engineer',
+        stressLevel: 2,
+      }),
+    ).toMatchObject({
+      refreshQueued: true,
+    });
+    expect(tx.goal.findMany).not.toHaveBeenCalled();
+    expect(tx.goal.updateMany).not.toHaveBeenCalled();
+    expect(tx.goal.create).not.toHaveBeenCalled();
+    expect(tx.userProfile.upsert.mock.lastCall![0].update).not.toHaveProperty(
+      'goals',
+    );
+    expect(jobs.reserve).toHaveBeenCalledWith(
+      'RECOMMENDATIONS',
+      ORG,
+      ID,
+      { triggerHash: hash },
+      `rec-${ORG}-${ID}-${hash}`,
+      db,
+    );
+  });
+
   it('initializes a missing hash without refreshing for an unrelated edit', async () => {
     tx.userProfile.findFirst.mockResolvedValue({
       ...profile,

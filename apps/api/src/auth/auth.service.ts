@@ -12,7 +12,10 @@ import {
   userMembershipSelect,
   userOrganizationSelect,
 } from './to-user-response';
-import type { UserResponse } from '@repo/contracts';
+import type {
+  AccountSettingsUpdateRequest,
+  UserResponse,
+} from '@repo/contracts';
 
 const MAGIC_LINK_EXPIRY_MINUTES = 15;
 
@@ -188,6 +191,22 @@ export class AuthService {
       organization: activeMembership?.organization ?? user.organization,
       memberships,
     });
+  }
+
+  /**
+   * Update account-level settings (currently timezone) for any authenticated
+   * user, including SUPER_ADMIN accounts without an organization.
+   */
+  async updateSettings(
+    caller: User,
+    body: AccountSettingsUpdateRequest,
+  ): Promise<UserResponse> {
+    await this.prisma.user.update({
+      where: { id: caller.id },
+      data: { timezone: body.timezone },
+    });
+    this.logger.log(`Updated settings for user ${caller.id}`);
+    return this.getCurrentUser(caller);
   }
 
   /**
