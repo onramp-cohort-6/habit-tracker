@@ -1,11 +1,13 @@
 import type { AiJob } from '@repo/db';
 import { WeeklyInsightsHandler } from './weekly-insights.handler';
 import { PrismaService } from '../database/prisma.service';
+import type { NotifierService } from '../notifications/notifier.service';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { AiHandlerRegistry } from '../ai-coaching/ai-handler-registry.service';
 import { StubAiCoachProvider } from '../ai-coaching/stub-ai-coach.provider';
 
 describe('WeeklyInsightsHandler', () => {
+  const notifier = { notify: jest.fn() };
   const owner = {
     id: 'user',
     organizationId: 'org',
@@ -71,11 +73,13 @@ describe('WeeklyInsightsHandler', () => {
       analyticsHabits: [],
       analyticsCheckIns: [],
     });
+    prisma.aiWeeklyInsight.createMany.mockResolvedValue({ count: 1 });
     handler = new WeeklyInsightsHandler(
       prisma as unknown as PrismaService,
       dashboard as unknown as DashboardService,
       registry as unknown as AiHandlerRegistry,
       provider,
+      notifier as unknown as NotifierService,
     );
   });
 
@@ -88,6 +92,13 @@ describe('WeeklyInsightsHandler', () => {
     expect(dashboard.getMemberAnalytics).toHaveBeenCalledWith(
       { ...owner, organizationId: 'org', role: 'MEMBER' },
       '2026-12-20',
+    );
+    expect(notifier.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'WEEKLY_INSIGHT',
+        userId: 'user',
+        eventKey: '2026-12-14',
+      }),
     );
     expect(prisma.aiWeeklyInsight.createMany.mock.lastCall?.[0]).toMatchObject({
       data: {

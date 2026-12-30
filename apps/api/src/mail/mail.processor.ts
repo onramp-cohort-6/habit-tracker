@@ -25,9 +25,21 @@ export interface SendAccountLinkJobData {
   url: string;
 }
 
+export interface SendNotificationJobData {
+  email: string;
+  userName: string;
+  title: string;
+  body: string;
+  url: string;
+  settingsUrl: string;
+}
+
 // Add more job payloads to this union as you add jobs
 type MailJobData =
-  SendMagicLinkJobData | SendInviteJobData | SendAccountLinkJobData;
+  | SendMagicLinkJobData
+  | SendInviteJobData
+  | SendAccountLinkJobData
+  | SendNotificationJobData;
 
 @Processor(MAIL_QUEUE)
 export class MailProcessor extends WorkerHost {
@@ -62,6 +74,9 @@ export class MailProcessor extends WorkerHost {
           'Choose a new password with this link:',
           'This link works once, for 30 minutes. A new password signs you out on every device.\n\nIf you did not ask for this, ignore this email. Your password stays the same.',
         );
+        break;
+      case MAIL_JOBS.SEND_NOTIFICATION:
+        await this.handleSendNotification(job.data as SendNotificationJobData);
         break;
       default:
         this.logger.warn(`Unknown job type: ${job.name}`);
@@ -105,6 +120,21 @@ export class MailProcessor extends WorkerHost {
     if (!success) {
       // Never log the link: it is the credential
       throw new Error(`Failed to send "${subject}"`);
+    }
+  }
+
+  private async handleSendNotification(
+    data: SendNotificationJobData,
+  ): Promise<void> {
+    const success = await this.mailService.sendEmail({
+      to: data.email,
+      from: 'no-reply@cadence.local',
+      subject: data.title,
+      text: `Hello ${data.userName},\n\n${data.body}\n\n${data.url}\n\nChoose which emails you get: ${data.settingsUrl}`,
+    });
+
+    if (!success) {
+      throw new Error('Failed to send a notification email');
     }
   }
 

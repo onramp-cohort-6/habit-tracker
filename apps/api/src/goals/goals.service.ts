@@ -19,6 +19,7 @@ import type {
   HabitResponse,
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { NotifierService } from '../notifications/notifier.service';
 import { AiJobsService } from '../ai-coaching/ai-jobs.service';
 import {
   HABIT_INCLUDE,
@@ -31,6 +32,7 @@ import {
 } from '../habits/habit-mapper';
 import { addDays, calculateStreak, localDateFor } from '../dashboard';
 import type { AnalyticsCheckIn } from '../dashboard/analytics.types';
+import { coachGoalNews } from './coach-goal-news';
 import { computeGoalProgress } from './goal-progress';
 import { computeTriggerHash } from '../profiles/trigger-hash';
 
@@ -82,6 +84,7 @@ export class GoalsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jobs: AiJobsService,
+    private readonly notifier: NotifierService,
   ) {}
 
   async listForMember(
@@ -425,6 +428,7 @@ export class GoalsService {
     this.logger.log(
       `Coach ${coach.id} created goal ${result.id} with ${result.habits.length} habit(s) for member ${memberId}`,
     );
+    await this.notifier.notify(coachGoalNews(result, coach.name));
     return { goal: result, refreshQueued: false };
   }
 
@@ -543,6 +547,15 @@ export class GoalsService {
         },
         include: HABIT_INCLUDE,
       });
+    });
+    await this.notifier.notify({
+      kind: 'COACH_UPDATE',
+      organizationId,
+      userId: memberId,
+      title: `${coach.name} gave you a new habit`,
+      body: created.title,
+      link: '/today',
+      eventKey: `habit:${created.id}`,
     });
     return toHabitResponse(created, 0);
   }

@@ -11,6 +11,7 @@ import type {
   RegisterResponse,
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { MemberJoinedService } from '../notifications/member-joined.service';
 import { hashToken, uniqueSlug } from '../common';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuthService } from './auth.service';
@@ -34,6 +35,7 @@ export class RegistrationService {
     private readonly authService: AuthService,
     private readonly passwordService: PasswordService,
     private readonly rateLimit: AuthRateLimitService,
+    private readonly memberJoined: MemberJoinedService,
   ) {}
 
   /**
@@ -55,6 +57,9 @@ export class RegistrationService {
       }
       return this.createPersonalWorkspace(tx, input.name, input.email);
     }, passwordHash);
+    if (input.inviteToken && user.organizationId) {
+      await this.memberJoined.announce(user.organizationId, user.id);
+    }
 
     return this.sendSignupLink(user, passwordHash);
   }

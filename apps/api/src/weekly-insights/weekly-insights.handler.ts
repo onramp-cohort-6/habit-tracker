@@ -5,6 +5,7 @@ import {
   weeklyInsightOutputSchema,
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { NotifierService } from '../notifications/notifier.service';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { isoWeekStartOf, localDateFor } from '../dashboard/schedule';
 import { toUtcMidnight } from '../habits/habit-mapper';
@@ -24,6 +25,7 @@ export class WeeklyInsightsHandler {
     private readonly dashboard: DashboardService,
     registry: AiHandlerRegistry,
     @Inject(AI_COACH_PROVIDER) private readonly provider: AiCoachProvider,
+    private readonly notifier: NotifierService,
   ) {
     registry.register('WEEKLY_INSIGHT', (job) => this.handle(job));
   }
@@ -70,7 +72,7 @@ export class WeeklyInsightsHandler {
       throw new Error('Weekly insight changed the computed weakest area');
     // No transaction remains open while the model runs. The unique week key
     // arbitrates concurrent deliveries without replacing a committed snapshot.
-    await this.prisma.withTenantContext(owner, async (tx) => {
+    const isNew = await this.prisma.withTenantContext(owner, async (tx) => {
       const eligible = await tx.organizationMembership.findFirst({
         where: {
           userId: scope.userId,
@@ -82,7 +84,7 @@ export class WeeklyInsightsHandler {
         },
         select: { id: true },
       });
-      if (!eligible) return;
+      if (!eligible) return false;
       const area = await tx.lifeArea.findFirst({
         where: {
           organizationId: scope.organizationId,
@@ -92,7 +94,7 @@ export class WeeklyInsightsHandler {
         },
         select: { id: true },
       });
-      await tx.aiWeeklyInsight.createMany({
+      const { count } = await tx.aiWeeklyInsight.createMany({
         data: {
           ...scope,
           weekStartDate: toUtcMidnight(weekStartDate),
@@ -102,6 +104,16 @@ export class WeeklyInsightsHandler {
         },
         skipDuplicates: true,
       });
+      return count > 0;
+    });
+    if (!isNew) return;
+    await this.notifier.notify({
+      ...scope,
+      kind: 'WEEKLY_INSIGHT',
+      title: 'Your weekly insight is ready',
+      body: 'See how your week went, and one thing to try next.',
+      link: '/dashboard',
+      eventKey: weekStartDate,
     });
     this.logger.log(`Stored weekly insight for job ${job.id}`);
   }

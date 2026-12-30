@@ -18,6 +18,8 @@ import type {
   GoalTemplateUpdateRequest,
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { coachGoalNews } from '../goals/coach-goal-news';
+import { NotifierService } from '../notifications/notifier.service';
 import {
   HABIT_INCLUDE,
   HABIT_LIFE_AREA_SELECT,
@@ -64,7 +66,10 @@ function toTemplateResponse(row: TemplateWithHabits): GoalTemplateResponse {
 export class GoalTemplatesService {
   private readonly logger = new Logger(GoalTemplatesService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifier: NotifierService,
+  ) {}
 
   async list(coach: User, archived = false): Promise<GoalTemplateListResponse> {
     const organizationId = requireOrganizationId(coach);
@@ -278,6 +283,9 @@ export class GoalTemplatesService {
 
     this.logger.log(
       `Coach ${coach.id} assigned template ${templateId} to ${goals.length} member(s)`,
+    );
+    await this.notifier.notify(
+      ...goals.map((goal) => coachGoalNews(goal, coach.name)),
     );
     return { assignedCount: goals.length, goals };
   }

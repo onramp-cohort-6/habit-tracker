@@ -11,13 +11,17 @@ import type {
   CoachAssignmentResponse,
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { NotifierService } from '../notifications/notifier.service';
 import { requireOrganizationId } from '../habits/habit-mapper';
 
 @Injectable()
 export class CoachAssignmentsService {
   private readonly logger = new Logger(CoachAssignmentsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifier: NotifierService,
+  ) {}
 
   async list(caller: User): Promise<CoachAssignmentListResponse> {
     const organizationId = requireOrganizationId(caller);
@@ -143,6 +147,15 @@ export class CoachAssignmentsService {
     this.logger.log(
       `Assigned member ${input.memberId} to coach ${input.coachId} in org ${organizationId}`,
     );
+    await this.notifier.notify({
+      kind: 'MEMBER_JOINED',
+      organizationId,
+      userId: row.coachId,
+      title: `${row.member.name} is now in your group`,
+      body: 'Say hello, and give them a first goal.',
+      link: `/coach/members/${row.memberId}`,
+      eventKey: `assignment:${row.id}:${row.assignedAt.toISOString()}`,
+    });
 
     return {
       id: row.id,

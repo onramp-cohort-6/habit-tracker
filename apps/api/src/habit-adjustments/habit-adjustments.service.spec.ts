@@ -8,6 +8,7 @@ import type { AiCoachProvider } from '../ai-coaching/ai-coach.provider';
 import type { AiHandlerRegistry } from '../ai-coaching/ai-handler-registry.service';
 import type { AiJobsService } from '../ai-coaching/ai-jobs.service';
 import type { PrismaService } from '../database/prisma.service';
+import type { NotifierService } from '../notifications/notifier.service';
 import type { HabitsService } from '../habits/habits.service';
 import { DISMISS_COOLDOWN_MS } from './adjustment-evaluator';
 import { HabitAdjustmentsService } from './habit-adjustments.service';
@@ -21,6 +22,7 @@ class TestHabitAdjustmentsService extends HabitAdjustmentsService {
 }
 
 describe('HabitAdjustmentsService', () => {
+  const notifier = { notify: jest.fn() };
   const caller = {
     id: '11111111-1111-4111-8111-111111111111',
     email: 'member@example.com',
@@ -138,6 +140,7 @@ describe('HabitAdjustmentsService', () => {
       registry as unknown as AiHandlerRegistry,
       habitsService as unknown as HabitsService,
       provider as unknown as AiCoachProvider,
+      notifier as unknown as NotifierService,
     );
   });
 
@@ -287,7 +290,18 @@ describe('HabitAdjustmentsService', () => {
       });
       prisma.aiHabitAdjustment.findFirst.mockResolvedValue(null);
 
+      prisma.aiHabitAdjustment.create.mockResolvedValue({ id: 'adj-new' });
+
       await service.handleJob(job);
+
+      // A private habit: the member hears about it, never a coach
+      expect(notifier.notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'EASIER_VERSION',
+          userId: caller.id,
+          eventKey: 'adjustment:adj-new',
+        }),
+      );
 
       expect(provider.generateHabitAdjustment).toHaveBeenCalledWith({
         title: 'Read 30 pages',
@@ -312,6 +326,37 @@ describe('HabitAdjustmentsService', () => {
           status: 'PENDING',
         },
       });
+    });
+
+    it('asks the coach instead when the coach gave the habit', async () => {
+      prisma.habit.findFirst.mockResolvedValue({
+        ...baseHabit,
+        coachId: 'coach-1',
+        user: { name: 'Maya' },
+      });
+      prisma.organizationMembership.findFirst.mockResolvedValue({
+        user: { timezone: 'UTC' },
+      });
+      prisma.userProfile.findFirst.mockResolvedValue(null);
+      prisma.aiHabitAdjustment.findMany.mockResolvedValue([]);
+      prisma.habitCheckIn.findMany.mockResolvedValue([]);
+      prisma.aiHabitAdjustment.findFirst.mockResolvedValue(null);
+      prisma.aiHabitAdjustment.create.mockResolvedValue({ id: 'adj-new' });
+      provider.generateHabitAdjustment.mockResolvedValue({
+        suggestedTitle: 'Read 15 pages',
+        frequency: { frequencyType: 'WEEKDAYS' },
+        rationale: 'Easier target while stressed.',
+      });
+
+      await service.handleJob(job);
+
+      expect(notifier.notify).toHaveBeenCalledTimes(1);
+      expect(notifier.notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'APPROVAL_WAITING',
+          userId: 'coach-1',
+        }),
+      );
     });
 
     it('skips silently when a blocking PENDING adjustment already exists', async () => {

@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@repo/db';
 import { RegistrationService } from './registration.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
+import { MemberJoinedService } from '../notifications/member-joined.service';
 import { AuthService } from './auth.service';
 import { PasswordService } from './password.service';
 import { PrismaService } from '../database/prisma.service';
@@ -34,6 +35,7 @@ describe('RegistrationService', () => {
   const authService = { sendMagicLink: jest.fn() };
   const passwordService = { hashNewPassword: jest.fn(), sendLink: jest.fn() };
   const rateLimit = { countEmail: jest.fn() };
+  const memberJoined = { announce: jest.fn() };
 
   const personal = { name: 'Pat', email: 'pat@example.com' };
   const orgSignup = {
@@ -71,6 +73,7 @@ describe('RegistrationService', () => {
         { provide: AuthService, useValue: authService },
         { provide: PasswordService, useValue: passwordService },
         { provide: AuthRateLimitService, useValue: rateLimit },
+        { provide: MemberJoinedService, useValue: memberJoined },
       ],
     }).compile();
 

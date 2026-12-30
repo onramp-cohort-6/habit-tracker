@@ -21,6 +21,7 @@ import {
   type AiCoachProvider,
 } from '../ai-coaching/ai-coach.provider';
 import { AiJobsService } from '../ai-coaching/ai-jobs.service';
+import { type News, NotifierService } from '../notifications/notifier.service';
 import { AiHandlerRegistry } from '../ai-coaching/ai-handler-registry.service';
 import type { CheckInChangedHook } from '../check-ins/check-in-changed.hook';
 import { addDays, isoWeekStartOf, localDateFor } from '../dashboard';
@@ -103,6 +104,43 @@ export function toAdjustmentResponse(
   };
 }
 
+/**
+ * An easier version goes to the member. For a habit given by a coach it goes
+ * to that coach, who decides. A coach never hears about a private habit.
+ */
+function adjustmentNews(
+  organizationId: string,
+  memberId: string,
+  {
+    adjustmentId,
+    habit,
+  }: {
+    adjustmentId: string;
+    habit: { title: string; coachId: string | null; user: { name: string } };
+  },
+): News {
+  const eventKey = `adjustment:${adjustmentId}`;
+  return habit.coachId
+    ? {
+        kind: 'APPROVAL_WAITING',
+        organizationId,
+        userId: habit.coachId,
+        title: 'A change is waiting for you',
+        body: `${habit.user.name}: an easier version of “${habit.title}”`,
+        link: '/coach/adjustments',
+        eventKey,
+      }
+    : {
+        kind: 'EASIER_VERSION',
+        organizationId,
+        userId: memberId,
+        title: 'An easier version is ready',
+        body: `Try a smaller step for “${habit.title}”.`,
+        link: '/today',
+        eventKey,
+      };
+}
+
 @Injectable()
 export class HabitAdjustmentsService implements CheckInChangedHook {
   private readonly logger = new Logger(HabitAdjustmentsService.name);
@@ -113,6 +151,7 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
     registry: AiHandlerRegistry,
     private readonly habitsService: HabitsService,
     @Inject(AI_COACH_PROVIDER) private readonly provider: AiCoachProvider,
+    private readonly notifier: NotifierService,
   ) {
     registry.register('HABIT_ADJUSTMENT', (job) => this.handleJob(job));
   }
@@ -439,7 +478,7 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
 
     const output = await this.provider.generateHabitAdjustment(context);
 
-    await this.prisma.withTenantContext(tenant, async (tx) => {
+    const created = await this.prisma.withTenantContext(tenant, async (tx) => {
       const currentHabit = await tx.habit.findFirst({
         where: {
           id: habitId,
@@ -447,10 +486,15 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           userId,
           isArchived: false,
         },
-        select: { id: true, coachId: true },
+        select: {
+          id: true,
+          title: true,
+          coachId: true,
+          user: { select: { name: true } },
+        },
       });
       if (!currentHabit) {
-        return;
+        return null;
       }
 
       const blocking = await tx.aiHabitAdjustment.findFirst({
@@ -466,10 +510,10 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
         select: { id: true },
       });
       if (blocking) {
-        return;
+        return null;
       }
 
-      await tx.aiHabitAdjustment.create({
+      const adjustment = await tx.aiHabitAdjustment.create({
         data: {
           organizationId: job.organizationId,
           userId,
@@ -484,7 +528,12 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
           status: 'PENDING',
         },
       });
+      return { adjustmentId: adjustment.id, habit: currentHabit };
     });
+    if (!created) return;
+    await this.notifier.notify(
+      adjustmentNews(job.organizationId, userId, created),
+    );
 
     this.logger.log(
       `Stored AI habit adjustment for habit ${habitId} (job ${job.id})`,
@@ -697,103 +746,116 @@ export class HabitAdjustmentsService implements CheckInChangedHook {
   ): Promise<HabitAdjustmentAcceptResponse> {
     const organizationId = requireOrganizationId(coach);
 
-    const result = await this.prisma.withTenantContext(coach, async (tx) => {
-      const existing = await tx.aiHabitAdjustment.findFirst({
-        where: {
-          id: adjustmentId,
-          organizationId,
-          coachId: coach.id,
-          requiresCoachApproval: true,
-        },
-        include: ADJUSTMENT_HABIT_INCLUDE,
-      });
-      if (!existing) {
-        throw new NotFoundException('Habit adjustment not found');
-      }
-      if (existing.status !== 'PENDING') {
-        throw new ConflictException(
-          'Habit adjustment has already been processed',
-        );
-      }
-      if (existing.habit.isArchived) {
-        throw new BadRequestException(
-          'Cannot approve an adjustment for an archived habit',
-        );
-      }
+    const { memberId, ...result } = await this.prisma.withTenantContext(
+      coach,
+      async (tx) => {
+        const existing = await tx.aiHabitAdjustment.findFirst({
+          where: {
+            id: adjustmentId,
+            organizationId,
+            coachId: coach.id,
+            requiresCoachApproval: true,
+          },
+          include: ADJUSTMENT_HABIT_INCLUDE,
+        });
+        if (!existing) {
+          throw new NotFoundException('Habit adjustment not found');
+        }
+        if (existing.status !== 'PENDING') {
+          throw new ConflictException(
+            'Habit adjustment has already been processed',
+          );
+        }
+        if (existing.habit.isArchived) {
+          throw new BadRequestException(
+            'Cannot approve an adjustment for an archived habit',
+          );
+        }
 
-      const assignment = await tx.coachMemberAssignment.findFirst({
-        where: {
-          organizationId,
-          coachId: coach.id,
-          memberId: existing.userId,
-          unassignedAt: null,
-        },
-        select: { id: true },
-      });
-      if (!assignment) {
-        throw new ForbiddenException('This member is not assigned to you');
-      }
+        const assignment = await tx.coachMemberAssignment.findFirst({
+          where: {
+            organizationId,
+            coachId: coach.id,
+            memberId: existing.userId,
+            unassignedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!assignment) {
+          throw new ForbiddenException('This member is not assigned to you');
+        }
 
-      const claimed = await tx.aiHabitAdjustment.updateMany({
-        where: {
-          id: adjustmentId,
-          organizationId,
-          coachId: coach.id,
-          status: 'PENDING',
-        },
-        data: { status: 'ACCEPTED' },
-      });
-      if (claimed.count !== 1) {
-        throw new ConflictException(
-          'Habit adjustment has already been processed',
+        const claimed = await tx.aiHabitAdjustment.updateMany({
+          where: {
+            id: adjustmentId,
+            organizationId,
+            coachId: coach.id,
+            status: 'PENDING',
+          },
+          data: { status: 'ACCEPTED' },
+        });
+        if (claimed.count !== 1) {
+          throw new ConflictException(
+            'Habit adjustment has already been processed',
+          );
+        }
+
+        const archived = await tx.habit.updateMany({
+          where: {
+            id: existing.habitId,
+            organizationId,
+            userId: existing.userId,
+            coachId: coach.id,
+            isArchived: false,
+          },
+          data: { isArchived: true },
+        });
+        if (archived.count !== 1) {
+          throw new BadRequestException(
+            'Cannot approve an adjustment for an archived habit',
+          );
+        }
+
+        const frequency = toFrequency(
+          existing.suggestedFrequencyType,
+          existing.suggestedFrequencyConfig,
         );
-      }
-
-      const archived = await tx.habit.updateMany({
-        where: {
-          id: existing.habitId,
+        const habit = await this.habitsService.createHabit(tx, {
           organizationId,
           userId: existing.userId,
+          lifeAreaId: existing.habit.lifeAreaId,
+          goalId: existing.habit.goalId,
           coachId: coach.id,
-          isArchived: false,
-        },
-        data: { isArchived: true },
-      });
-      if (archived.count !== 1) {
-        throw new BadRequestException(
-          'Cannot approve an adjustment for an archived habit',
-        );
-      }
+          title: existing.suggestedTitle,
+          notes: existing.habit.notes,
+          parentHabitId: existing.habitId,
+          ...frequency,
+        });
 
-      const frequency = toFrequency(
-        existing.suggestedFrequencyType,
-        existing.suggestedFrequencyConfig,
-      );
-      const habit = await this.habitsService.createHabit(tx, {
-        organizationId,
-        userId: existing.userId,
-        lifeAreaId: existing.habit.lifeAreaId,
-        goalId: existing.habit.goalId,
-        coachId: coach.id,
-        title: existing.suggestedTitle,
-        notes: existing.habit.notes,
-        parentHabitId: existing.habitId,
-        ...frequency,
-      });
-
-      return {
-        adjustment: toAdjustmentResponse({
-          ...existing,
-          status: 'ACCEPTED',
-          updatedAt: this.now(),
-        }),
-        habit,
-      };
-    });
+        return {
+          memberId: existing.userId,
+          adjustment: toAdjustmentResponse({
+            ...existing,
+            status: 'ACCEPTED',
+            updatedAt: this.now(),
+          }),
+          habit,
+        };
+      },
+    );
 
     this.logger.log(
       `Coach ${coach.id} approved adjustment ${adjustmentId} -> created habit ${result.habit.id}`,
     );
+    await this.notifier.notify({
+      kind: 'COACH_UPDATE',
+      organizationId,
+      userId: memberId,
+      title: `${coach.name} made a habit easier for you`,
+      body: result.habit.title,
+      link: '/today',
+      eventKey: `adjustment:${adjustmentId}`,
+    });
     return result;
   }
 

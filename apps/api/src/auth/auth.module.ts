@@ -38,6 +38,6 @@ import { MailModule } from '../mail/mail.module';
     },
   ],
   controllers: [AuthController, DevLoginController],
-  exports: [AuthService, SessionService],
+  exports: [AuthService, SessionService, 'REDIS_CLIENT'],
 })
 export class AuthModule {}

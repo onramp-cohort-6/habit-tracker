@@ -38,6 +38,35 @@ enum AuthTokenPurpose {
   @@schema("private")
 }
 
+enum NotificationKind {
+  COACH_UPDATE // A coach gave a goal or habit, or approved a change
+  IDEAS_READY
+  WEEKLY_INSIGHT
+  EASIER_VERSION
+  VOUCHER
+  DAILY_REMINDER
+  APPROVAL_WAITING // For coaches
+  MEMBER_JOINED // For coaches and admins
+
+  @@schema("public")
+}
+
+enum NotificationTone {
+  CHIME
+  DROP
+  BELL
+
+  @@schema("public")
+}
+
+enum BellStyle {
+  NUMBER
+  DOT
+  NONE
+
+  @@schema("public")
+}
+
 enum OrganizationStatus {
   PENDING // Awaiting super admin approval
   ACTIVE // Approved and operational
@@ -175,6 +204,9 @@ model User {
   coachProgramInsights  AiProgramInsight[]      @relation("CoachProgramInsights")
   aiJobs                AiJob[]
 
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+
   @@index([organizationId])
   @@schema("public")
 }
@@ -205,6 +237,9 @@ model OrganizationMembership {
   recommendations   AiRecommendation[]
   weeklyInsights    AiWeeklyInsight[]
   aiJobs            AiJob[]
+
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
 
   // Target of the tenant-safe composite foreign keys below: a row that names
   // both a user and an organization must match a membership for that pair
@@ -352,6 +387,9 @@ model Organization {
   weeklyInsights     AiWeeklyInsight[]
   programInsights    AiProgramInsight[]
   aiJobs             AiJob[]
+
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
 
   @@index([approvedById])
   @@index([status])
@@ -734,5 +772,58 @@ model AiJob {
   @@index([organizationId])
   @@index([userId])
   @@index([status, createdAt])
+  @@schema("public")
+}
+
+// ─── Notifications ──────────────────────────────────────────────────────────
+
+/// One piece of news for one person. Kept for 30 days.
+model Notification {
+  id             String           @id @default(uuid())
+  organizationId String
+  userId         String // who it is for
+  kind           NotificationKind
+  title          String
+  body           String           @db.Text
+  link           String // page in the web app, for example "/goals"
+  isSilent       Boolean          @default(false) // saved without a sound or pop-up: quiet hours, or browser alerts are off
+  dedupeKey      String           @unique // one event for one person, so a retry never saves it twice
+  readAt         DateTime?
+  deliveredAt    DateTime? // null until every channel got it, so a retry can finish the work
+  createdAt      DateTime         @default(now())
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership   OrganizationMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+
+  // Leading userId also covers the userId index
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([organizationId, userId, readAt])
+  @@index([createdAt])
+  @@schema("public")
+}
+
+/// How one person wants news from one organization. No row means the defaults.
+model NotificationPreference {
+  id             String           @id @default(uuid())
+  organizationId String
+  userId         String
+  channels       Json // { COACH_UPDATE: { browser, email, phone }, ... }
+  soundOn        Boolean          @default(true)
+  tone           NotificationTone @default(CHIME)
+  bellStyle      BellStyle        @default(NUMBER)
+  quietFrom      String? // "21:00" in the person's time zone; null: no quiet hours
+  quietUntil     String?
+  reminderAt     String? // null: no daily reminder
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership   OrganizationMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+
+  // Leading userId also covers the userId index
+  @@unique([userId, organizationId])
+  @@index([organizationId])
   @@schema("public")
 }
