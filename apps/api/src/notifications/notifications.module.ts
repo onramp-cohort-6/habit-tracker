@@ -2,6 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { MailModule } from '../mail/mail.module';
+import { PushModule } from '../push/push.module';
 import { DailyRemindersService } from './daily-reminders.service';
 import { NotificationDeliveryService } from './notification-delivery.service';
 import { NotificationScheduleProcessor } from './notification-schedule.processor';
@@ -15,6 +16,7 @@ import { NotificationsService } from './notifications.service';
   imports: [
     AuthModule,
     MailModule,
+    PushModule,
     BullModule.registerQueue({
       name: NOTIFICATION_SCHEDULE_QUEUE,
       defaultJobOptions: {

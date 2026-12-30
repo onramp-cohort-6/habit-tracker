@@ -229,6 +229,8 @@ model User {
   voucherDecisions VoucherRequest[] @relation("VoucherDecisions")
   pointEntries     PointEntry[]
 
+  pushDevices PushDevice[]
+
   @@index([organizationId])
   @@schema("public")
 }
@@ -321,6 +323,7 @@ model Session {
 
   user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeOrganization Organization? @relation(fields: [activeOrganizationId], references: [id], onDelete: SetNull)
+  pushDevices        PushDevice[]
 
   @@index([userId])
   @@index([activeOrganizationId])
@@ -978,4 +981,25 @@ model PointEntry {
   @@index([userId])
   @@index([habitId])
   @@schema("public")
+}
+
+/// A browser that receives news while Cadence is closed. It lives as long as
+/// the session: signing out deletes it.
+model PushDevice {
+  id         String   @id @default(uuid())
+  userId     String
+  sessionId  String
+  endpoint   String   @unique // secret address at the browser's push service
+  p256dh     String // the browser's public key
+  auth       String // the browser's shared secret
+  lastUsedAt DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([sessionId])
+  @@schema("private")
 }

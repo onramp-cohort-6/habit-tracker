@@ -5,6 +5,7 @@ import type { Notification } from '@repo/db';
 import type { SendNotificationJobData } from '../mail/mail.processor';
 import { MAIL_JOBS, MAIL_QUEUE } from '../mail/mail.constants';
 import { jobTenantContext, PrismaService } from '../database/prisma.service';
+import { PushDevicesService } from '../push/push-devices.service';
 import { isQuietTime, localMinutes } from './local-time';
 import {
   toNotificationResponse,
@@ -24,6 +25,7 @@ export class NotificationDeliveryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stream: NotificationStreamService,
+    private readonly pushDevices: PushDevicesService,
     @InjectQueue(MAIL_QUEUE) private readonly mailQueue: Queue,
   ) {}
 
@@ -76,6 +78,9 @@ export class NotificationDeliveryService {
     });
     if (channels.email && !isQuiet) {
       await this.queueEmail(row, user);
+    }
+    if (channels.phone && !isQuiet) {
+      await this.pushDevices.queueNews(row);
     }
 
     await this.prisma.withTenantContext(tenant, (tx) =>
