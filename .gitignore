@@ -42,4 +42,4 @@ yarn-error.log*
 # Claude Code (local only)
 CLAUDE.md
 .claude/
-TASKS.md
+/TASKS.md
