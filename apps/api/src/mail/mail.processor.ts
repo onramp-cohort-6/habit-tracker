@@ -18,8 +18,16 @@ export interface SendInviteJobData {
   role: 'MEMBER' | 'COACH';
 }
 
+/** A confirm-email or reset-password link. */
+export interface SendAccountLinkJobData {
+  email: string;
+  userName: string;
+  url: string;
+}
+
 // Add more job payloads to this union as you add jobs
-type MailJobData = SendMagicLinkJobData | SendInviteJobData;
+type MailJobData =
+  SendMagicLinkJobData | SendInviteJobData | SendAccountLinkJobData;
 
 @Processor(MAIL_QUEUE)
 export class MailProcessor extends WorkerHost {
@@ -38,6 +46,22 @@ export class MailProcessor extends WorkerHost {
         break;
       case MAIL_JOBS.SEND_INVITE:
         await this.handleSendInvite(job.data as SendInviteJobData);
+        break;
+      case MAIL_JOBS.SEND_CONFIRM_EMAIL:
+        await this.sendAccountLink(
+          job.data as SendAccountLinkJobData,
+          'Confirm your email for Cadence',
+          'Confirm your email to finish creating your Cadence account:',
+          'This link works once, for 24 hours.\n\nIf you did not create this account, do not open the link. Ignore this email and the account stays closed.',
+        );
+        break;
+      case MAIL_JOBS.SEND_PASSWORD_RESET:
+        await this.sendAccountLink(
+          job.data as SendAccountLinkJobData,
+          'Choose a new Cadence password',
+          'Choose a new password with this link:',
+          'This link works once, for 30 minutes. A new password signs you out on every device.\n\nIf you did not ask for this, ignore this email. Your password stays the same.',
+        );
         break;
       default:
         this.logger.warn(`Unknown job type: ${job.name}`);
@@ -62,6 +86,25 @@ export class MailProcessor extends WorkerHost {
     } else {
       this.logger.error(`Failed to send magic link email to ${email}`);
       throw new Error(`Failed to send email to ${email}`);
+    }
+  }
+
+  private async sendAccountLink(
+    { email, userName, url }: SendAccountLinkJobData,
+    subject: string,
+    intro: string,
+    note: string,
+  ): Promise<void> {
+    const success = await this.mailService.sendEmail({
+      to: email,
+      from: 'no-reply@cadence.local',
+      subject,
+      text: `Hello ${userName},\n\n${intro}\n\n${url}\n\n${note}`,
+    });
+
+    if (!success) {
+      // Never log the link: it is the credential
+      throw new Error(`Failed to send "${subject}"`);
     }
   }
 

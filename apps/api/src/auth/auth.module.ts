@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import Redis from 'ioredis';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuthService } from './auth.service';
+import { PasswordService } from './password.service';
 import { RegistrationService } from './registration.service';
 import { AuthController } from './auth.controller';
 import { DevLoginController } from './dev-login.controller';
@@ -15,6 +17,8 @@ import { MailModule } from '../mail/mail.module';
   imports: [MailModule],
   providers: [
     AuthService,
+    AuthRateLimitService,
+    PasswordService,
     RegistrationService,
     DevLoginService,
     SessionService,

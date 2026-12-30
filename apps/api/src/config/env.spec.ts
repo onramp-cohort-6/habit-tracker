@@ -35,3 +35,27 @@ describe('AI environment settings', () => {
     );
   });
 });
+
+describe('production email settings', () => {
+  const production = {
+    NODE_ENV: 'production',
+    DATABASE_URL: 'postgresql://localhost/test',
+    REDIS_URL: 'redis://localhost:6380',
+    APP_URL: 'https://cadence.example.com',
+  };
+
+  it('refuses to start without SMTP and names what is missing', () => {
+    expect(() => validateEnv(production)).toThrow(/SMTP_PASS/);
+  });
+
+  it('starts when SMTP is configured', () => {
+    expect(() =>
+      validateEnv({
+        ...production,
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_USER: 'user',
+        SMTP_PASS: 'secret',
+      }),
+    ).not.toThrow();
+  });
+});

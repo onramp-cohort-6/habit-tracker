@@ -8,9 +8,11 @@ import {
   Req,
   HttpCode,
   HttpStatus,
+  Ip,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
+import { PasswordService } from './password.service';
 import { RegistrationService } from './registration.service';
 import { CurrentUser, Public } from './decorators';
 import type { AuthenticatedRequest } from './guards/auth.guard';
@@ -21,19 +23,31 @@ import {
 } from './session.constants';
 import {
   accountSettingsUpdateRequestSchema,
+  emailAddressRequestSchema,
+  emailConfirmRequestSchema,
+  loginRequestSchema,
   magicLinkRequestSchema,
   magicLinkVerifyRequestSchema,
+  passwordChangeRequestSchema,
+  passwordResetRequestSchema,
   registerOrganizationRequestSchema,
   registerRequestSchema,
   type AccountSettingsUpdateRequest,
+  type AuthSuccessResponse,
+  type EmailAddressRequest,
+  type EmailConfirmRequest,
+  type LoginRequest,
   type LogoutResponse,
   type MagicLinkRequest,
   type MagicLinkResponse,
   type MagicLinkVerifyRequest,
   type MagicLinkVerifyResponse,
+  type PasswordChangeRequest,
+  type PasswordResetRequest,
   type RegisterOrganizationRequest,
   type RegisterRequest,
   type RegisterResponse,
+  type SignInResponse,
   type UserResponse,
 } from '@repo/contracts';
 import type { User } from '@repo/db';
@@ -44,6 +58,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly registrationService: RegistrationService,
+    private readonly passwordService: PasswordService,
   ) {}
 
   @Public()
@@ -84,13 +99,83 @@ export class AuthController {
       body.token,
     );
 
-    // Set session cookie
-    response.cookie(SESSION_COOKIE_NAME, sessionId, {
-      ...sessionCookieOptions(),
-      maxAge: SESSION_TTL_SECONDS * 1000,
-    });
-
+    this.setSessionCookie(response, sessionId);
     return { user };
+  }
+
+  @Public()
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Body(new ZodValidationPipe(loginRequestSchema)) body: LoginRequest,
+    @Ip() network: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<SignInResponse> {
+    const { sessionId, user } = await this.passwordService.login(body, network);
+    this.setSessionCookie(response, sessionId);
+    return { user };
+  }
+
+  @Public()
+  @Post('email/confirm')
+  @HttpCode(HttpStatus.OK)
+  async confirmEmail(
+    @Body(new ZodValidationPipe(emailConfirmRequestSchema))
+    body: EmailConfirmRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<SignInResponse> {
+    const { sessionId, user } = await this.passwordService.confirmEmail(
+      body.token,
+    );
+    this.setSessionCookie(response, sessionId);
+    return { user };
+  }
+
+  @Public()
+  @Post('email/resend')
+  @HttpCode(HttpStatus.OK)
+  resendConfirmEmail(
+    @Body(new ZodValidationPipe(emailAddressRequestSchema))
+    body: EmailAddressRequest,
+  ): Promise<AuthSuccessResponse> {
+    return this.passwordService.resendConfirmEmail(body.email);
+  }
+
+  @Public()
+  @Post('password/forgot')
+  @HttpCode(HttpStatus.OK)
+  forgotPassword(
+    @Body(new ZodValidationPipe(emailAddressRequestSchema))
+    body: EmailAddressRequest,
+  ): Promise<AuthSuccessResponse> {
+    return this.passwordService.forgotPassword(body.email);
+  }
+
+  @Public()
+  @Post('password/reset')
+  @HttpCode(HttpStatus.OK)
+  resetPassword(
+    @Body(new ZodValidationPipe(passwordResetRequestSchema))
+    body: PasswordResetRequest,
+  ): Promise<AuthSuccessResponse> {
+    return this.passwordService.resetPassword(body);
+  }
+
+  @Post('password/change')
+  @HttpCode(HttpStatus.OK)
+  changePassword(
+    @CurrentUser() user: User,
+    @Body(new ZodValidationPipe(passwordChangeRequestSchema))
+    body: PasswordChangeRequest,
+    @Req() request: AuthenticatedRequest,
+    @Ip() network: string,
+  ): Promise<AuthSuccessResponse> {
+    return this.passwordService.changePassword(
+      user,
+      body,
+      request.sessionId,
+      network,
+    );
   }
 
   @Post('logout')
@@ -123,5 +208,12 @@ export class AuthController {
     body: AccountSettingsUpdateRequest,
   ): Promise<UserResponse> {
     return this.authService.updateSettings(user, body);
+  }
+
+  private setSessionCookie(response: Response, sessionId: string): void {
+    response.cookie(SESSION_COOKIE_NAME, sessionId, {
+      ...sessionCookieOptions(),
+      maxAge: SESSION_TTL_SECONDS * 1000,
+    });
   }
 }

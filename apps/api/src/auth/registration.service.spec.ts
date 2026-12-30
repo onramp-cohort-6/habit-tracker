@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@repo/db';
 import { RegistrationService } from './registration.service';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuthService } from './auth.service';
+import { PasswordService } from './password.service';
 import { PrismaService } from '../database/prisma.service';
 import { hashToken } from '../common';
 
@@ -23,12 +25,15 @@ describe('RegistrationService', () => {
     coachMemberAssignment: { upsert: jest.fn() },
     lifeArea: { createMany: jest.fn() },
     organizationInvite: { findUnique: jest.fn(), updateMany: jest.fn() },
+    passwordCredential: { create: jest.fn() },
   };
   const prisma = {
     user: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   };
-  const authService = { requestMagicLink: jest.fn() };
+  const authService = { sendMagicLink: jest.fn() };
+  const passwordService = { hashNewPassword: jest.fn(), sendLink: jest.fn() };
+  const rateLimit = { countEmail: jest.fn() };
 
   const personal = { name: 'Pat', email: 'pat@example.com' };
   const orgSignup = {
@@ -53,15 +58,19 @@ describe('RegistrationService', () => {
     prisma.$transaction.mockImplementation(
       (work: (client: typeof tx) => Promise<unknown>) => work(tx),
     );
-    tx.user.create.mockResolvedValue({ id: 'user-1' });
+    tx.user.create.mockImplementation(({ data }: { data: { email: string } }) =>
+      Promise.resolve({ id: 'user-1', email: data.email }),
+    );
     tx.organization.create.mockResolvedValue({ id: 'org-1' });
-    authService.requestMagicLink.mockResolvedValue({ success: true });
+    authService.sendMagicLink.mockResolvedValue({ success: true });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RegistrationService,
         { provide: PrismaService, useValue: prisma },
         { provide: AuthService, useValue: authService },
+        { provide: PasswordService, useValue: passwordService },
+        { provide: AuthRateLimitService, useValue: rateLimit },
       ],
     }).compile();
 
@@ -95,7 +104,22 @@ describe('RegistrationService', () => {
         },
       });
       expect(firstWriteData(tx.lifeArea.createMany)).toHaveLength(4);
-      expect(authService.requestMagicLink).toHaveBeenCalledWith(personal.email);
+      expect(authService.sendMagicLink).toHaveBeenCalledWith(personal.email);
+    });
+
+    it('saves the password hash with the account and emails a confirm link', async () => {
+      passwordService.hashNewPassword.mockResolvedValue('hash');
+
+      await service.register({ ...personal, password: 'a long sentence' });
+
+      expect(tx.passwordCredential.create).toHaveBeenCalledWith({
+        data: { userId: 'user-1', hash: 'hash' },
+      });
+      expect(passwordService.sendLink).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'user-1' }),
+        'CONFIRM_EMAIL',
+      );
+      expect(authService.sendMagicLink).not.toHaveBeenCalled();
     });
 
     it('rejects a duplicate email with 409 before writing anything', async () => {
@@ -105,7 +129,7 @@ describe('RegistrationService', () => {
         ConflictException,
       );
       expect(prisma.$transaction).not.toHaveBeenCalled();
-      expect(authService.requestMagicLink).not.toHaveBeenCalled();
+      expect(authService.sendMagicLink).not.toHaveBeenCalled();
     });
 
     it('maps a unique-constraint race inside the transaction to 409', async () => {
@@ -119,7 +143,7 @@ describe('RegistrationService', () => {
       await expect(service.register(personal)).rejects.toBeInstanceOf(
         ConflictException,
       );
-      expect(authService.requestMagicLink).not.toHaveBeenCalled();
+      expect(authService.sendMagicLink).not.toHaveBeenCalled();
     });
 
     it('propagates a failure inside the transaction and sends no email (rollback)', async () => {
@@ -128,7 +152,7 @@ describe('RegistrationService', () => {
       await expect(service.register(personal)).rejects.toThrow('db down');
       // Every write ran on the transaction client, so Prisma rolls all of them back
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(authService.requestMagicLink).not.toHaveBeenCalled();
+      expect(authService.sendMagicLink).not.toHaveBeenCalled();
     });
   });
 
@@ -162,7 +186,7 @@ describe('RegistrationService', () => {
         },
       });
       expect(tx.organization.create).not.toHaveBeenCalled();
-      expect(authService.requestMagicLink).toHaveBeenCalledWith(personal.email);
+      expect(authService.sendMagicLink).toHaveBeenCalledWith(personal.email);
     });
 
     it('auto-assigns member to invite coachId when joining with a MEMBER invite', async () => {
@@ -205,7 +229,7 @@ describe('RegistrationService', () => {
         BadRequestException,
       );
       expect(tx.user.create).not.toHaveBeenCalled();
-      expect(authService.requestMagicLink).not.toHaveBeenCalled();
+      expect(authService.sendMagicLink).not.toHaveBeenCalled();
     });
 
     it('rejects an invite claimed by a concurrent signup', async () => {
@@ -238,9 +262,7 @@ describe('RegistrationService', () => {
         createdById: 'user-1',
       });
       expect(tx.lifeArea.createMany).toHaveBeenCalledTimes(1);
-      expect(authService.requestMagicLink).toHaveBeenCalledWith(
-        orgSignup.email,
-      );
+      expect(authService.sendMagicLink).toHaveBeenCalledWith(orgSignup.email);
     });
 
     it('rejects a duplicate email with 409', async () => {

@@ -19,6 +19,7 @@ const user: User = {
   role: 'MEMBER',
   isConfirmed: true,
   timezone: 'UTC',
+  sidebarColor: 'GREEN',
   onboardingCompleted: false,
   createdAt: new Date(),
   updatedAt: new Date(),

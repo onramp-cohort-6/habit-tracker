@@ -22,6 +22,22 @@ enum UserRole {
   @@schema("public")
 }
 
+enum SidebarColor {
+  BLUE
+  GREEN
+  AMBER
+  PURPLE
+
+  @@schema("public")
+}
+
+enum AuthTokenPurpose {
+  CONFIRM_EMAIL
+  RESET_PASSWORD
+
+  @@schema("private")
+}
+
 enum OrganizationStatus {
   PENDING // Awaiting super admin approval
   ACTIVE // Approved and operational
@@ -116,19 +132,22 @@ enum AiJobStatus {
 // ─── Identity & tenancy ─────────────────────────────────────────────────────
 
 model User {
-  id                  String   @id @default(uuid())
-  email               String   @unique
-  isConfirmed         Boolean  @default(false)
+  id                  String       @id @default(uuid())
+  email               String       @unique
+  isConfirmed         Boolean      @default(false)
   name                String
-  role                UserRole @default(MEMBER)
+  role                UserRole     @default(MEMBER)
   organizationId      String? // default/primary org; null for SUPER_ADMIN users
-  timezone            String   @default("UTC") // IANA zone, used to resolve check-in dates
-  onboardingCompleted Boolean  @default(false)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  timezone            String       @default("UTC") // IANA zone, used to resolve check-in dates
+  onboardingCompleted Boolean      @default(false)
+  sidebarColor        SidebarColor @default(GREEN)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
   sessions              Session[]
   magicLinks            MagicLink[]
+  passwordCredential    PasswordCredential?
+  authTokens            AuthToken[]
   profiles              UserProfile[]
   memberships           OrganizationMembership[]
   // SetNull here; OrganizationMembership.organization enforces NoAction so an
@@ -137,24 +156,24 @@ model User {
   createdOrganization   Organization?            @relation("OrganizationCreator")
   approvedOrganizations Organization[]           @relation("OrganizationApprover")
 
-  lifeAreas            LifeArea[]
-  goals                Goal[]                  @relation("MemberGoals")
-  assignedGoals        Goal[]                  @relation("CoachAssignedGoals")
-  habits               Habit[]
-  assignedHabits       Habit[]                 @relation("CoachAssignedHabits")
-  checkIns             HabitCheckIn[]
-  sharingConsents      SharingConsent[]
-  coachSharingConsents SharingConsent[]        @relation("CoachSharingConsents")
-  coachAssignments     CoachMemberAssignment[] @relation("CoachAssignments")
-  memberAssignments    CoachMemberAssignment[] @relation("MemberAssignments")
-  coachInvites         OrganizationInvite[]    @relation("CoachInvites")
+  lifeAreas             LifeArea[]
+  goals                 Goal[]                  @relation("MemberGoals")
+  assignedGoals         Goal[]                  @relation("CoachAssignedGoals")
+  habits                Habit[]
+  assignedHabits        Habit[]                 @relation("CoachAssignedHabits")
+  checkIns              HabitCheckIn[]
+  sharingConsents       SharingConsent[]
+  coachSharingConsents  SharingConsent[]        @relation("CoachSharingConsents")
+  coachAssignments      CoachMemberAssignment[] @relation("CoachAssignments")
+  memberAssignments     CoachMemberAssignment[] @relation("MemberAssignments")
+  coachInvites          OrganizationInvite[]    @relation("CoachInvites")
   recommendations       AiRecommendation[]
   habitAdjustments      AiHabitAdjustment[]
-  coachHabitAdjustments AiHabitAdjustment[] @relation("CoachHabitAdjustments")
-  goalTemplates         GoalTemplate[]      @relation("CoachGoalTemplates")
+  coachHabitAdjustments AiHabitAdjustment[]     @relation("CoachHabitAdjustments")
+  goalTemplates         GoalTemplate[]          @relation("CoachGoalTemplates")
   weeklyInsights        AiWeeklyInsight[]
-  coachProgramInsights AiProgramInsight[]      @relation("CoachProgramInsights")
-  aiJobs               AiJob[]
+  coachProgramInsights  AiProgramInsight[]      @relation("CoachProgramInsights")
+  aiJobs                AiJob[]
 
   @@index([organizationId])
   @@schema("public")
@@ -262,6 +281,36 @@ model MagicLink {
   @@schema("private")
 }
 
+/// At most one per user; users without one sign in with a magic link.
+model PasswordCredential {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  hash      String // Argon2id in PHC format; the password itself is never stored
+  changedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@schema("private")
+}
+
+/// Single-use emailed links: confirm an email address, or reset a password.
+model AuthToken {
+  id        String           @id @default(uuid())
+  userId    String
+  purpose   AuthTokenPurpose
+  tokenHash String           @unique // SHA256 of the token in the emailed link; the raw token is never stored
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@schema("private")
+}
+
 model Organization {
   id           String             @id @default(uuid())
   name         String
@@ -286,23 +335,23 @@ model Organization {
   approvedBy User?  @relation("OrganizationApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   users      User[] @relation("OrganizationMembers")
 
-  memberships      OrganizationMembership[]
-  activeSessions   Session[]
-  profiles         UserProfile[]
-  invites          OrganizationInvite[]
-  coachAssignments CoachMemberAssignment[]
+  memberships        OrganizationMembership[]
+  activeSessions     Session[]
+  profiles           UserProfile[]
+  invites            OrganizationInvite[]
+  coachAssignments   CoachMemberAssignment[]
   lifeAreas          LifeArea[]
   goals              Goal[]
   goalTemplates      GoalTemplate[]
   goalTemplateHabits GoalTemplateHabit[]
   habits             Habit[]
-  checkIns         HabitCheckIn[]
-  sharingConsents  SharingConsent[]
-  recommendations  AiRecommendation[]
-  habitAdjustments AiHabitAdjustment[]
-  weeklyInsights   AiWeeklyInsight[]
-  programInsights  AiProgramInsight[]
-  aiJobs           AiJob[]
+  checkIns           HabitCheckIn[]
+  sharingConsents    SharingConsent[]
+  recommendations    AiRecommendation[]
+  habitAdjustments   AiHabitAdjustment[]
+  weeklyInsights     AiWeeklyInsight[]
+  programInsights    AiProgramInsight[]
+  aiJobs             AiJob[]
 
   @@index([approvedById])
   @@index([status])
@@ -436,9 +485,9 @@ model LifeArea {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user            User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  membership      OrganizationMembership? @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+  organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user               User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership         OrganizationMembership? @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
   habits             Habit[]
   goalTemplateHabits GoalTemplateHabit[]
   recommendations    AiRecommendation[]
@@ -569,10 +618,10 @@ model AiRecommendation {
   organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   membership    OrganizationMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
-  lifeArea      LifeArea     @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  lifeArea      LifeArea               @relation(fields: [lifeAreaId, organizationId], references: [id, organizationId], onDelete: Cascade)
   // Single-column on purpose (SetNull); the service checks the habit's tenant
-  acceptedHabit Habit?       @relation(fields: [acceptedHabitId], references: [id], onDelete: SetNull)
-  aiJob         AiJob?       @relation(fields: [aiJobId], references: [id], onDelete: SetNull)
+  acceptedHabit Habit?                 @relation(fields: [acceptedHabitId], references: [id], onDelete: SetNull)
+  aiJob         AiJob?                 @relation(fields: [aiJobId], references: [id], onDelete: SetNull)
 
   // Leading organizationId also covers the organizationId index
   @@index([organizationId, userId, status])

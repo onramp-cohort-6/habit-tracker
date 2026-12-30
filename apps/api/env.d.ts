@@ -11,6 +11,7 @@ declare namespace NodeJS {
     SMTP_PASS?: string;
     SMTP_FROM?: string;
     DEV_LOGIN_ENABLED?: 'true' | 'false';
+    TRUSTED_PROXIES?: string;
     AI_PROVIDER?: 'stub' | 'ollama';
     OLLAMA_BASE_URL?: string;
     OLLAMA_MODEL?: string;

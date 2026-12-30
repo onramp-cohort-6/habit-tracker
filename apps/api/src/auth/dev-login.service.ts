@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { DevAccountResponse, UserResponse } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { DEMO_EMAIL_SUFFIXES, isDemoEmail } from '../common/demo-email';
 import { SessionService } from './session.service';
 import {
   sortMemberships,
@@ -9,17 +10,6 @@ import {
   userOrganizationSelect,
 } from './to-user-response';
 
-// Reserved demo domains (RFC 2606). Nobody can own a real inbox on them, so the
-// shortcut can never sign in as a real person, even when it is switched on.
-const DEMO_EMAIL_SUFFIXES = [
-  '@example.com',
-  '.example.com',
-  '@bootcamp-starter.local',
-];
-
-export const isDemoEmail = (email: string): boolean =>
-  DEMO_EMAIL_SUFFIXES.some((suffix) => email.toLowerCase().endsWith(suffix));
-
 /** True only when DEV_LOGIN_ENABLED=true and the server is not in production. */
 export const isDevLoginEnabled = (): boolean =>
   process.env.DEV_LOGIN_ENABLED === 'true' &&
@@ -27,7 +17,8 @@ export const isDevLoginEnabled = (): boolean =>
 
 /**
  * Development-only quick sign-in for seeded demo accounts, so local testing
- * does not need a trip through Mailpit. Every route 404s unless enabled.
+ * does not need a trip through Mailpit. Nobody can own a demo address, so it can
+ * never sign in as a real person. Every route 404s unless enabled.
  */
 @Injectable()
 export class DevLoginService {

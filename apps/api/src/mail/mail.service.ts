@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { MailpitClient } from 'mailpit-api';
 import { createTransport, type Transporter } from 'nodemailer';
 
+import { isUndeliverableEmail } from '../common/demo-email';
+
 type SendEmailParams = {
   to: string;
   from: string;
@@ -16,7 +18,8 @@ type SendEmailParams = {
  * local Mailpit inbox is the fallback: it is used when SMTP is not fully
  * configured, and also when an SMTP send fails (bad credentials, no network),
  * so a broken SMTP setup never silently swallows a magic link in development.
- * Mailpit is never used in production.
+ * Mailpit is never used in production. Demo addresses (example.com) always go to
+ * Mailpit, even when SMTP is on, and in production they are skipped.
  */
 @Injectable()
 export class MailService {
@@ -65,7 +68,14 @@ export class MailService {
   }
 
   async sendEmail(params: SendEmailParams): Promise<boolean> {
-    if (this.smtp) {
+    // Demo and test addresses have no real inbox: never bother SMTP with them
+    const isUndeliverable = isUndeliverableEmail(params.to);
+    if (isUndeliverable && this.isProduction) {
+      this.logger.warn(`Skipped an email to a demo address: ${params.subject}`);
+      return true;
+    }
+
+    if (this.smtp && !(isUndeliverable && this.mailpit)) {
       try {
         await this.smtp.sendMail({
           to: params.to,

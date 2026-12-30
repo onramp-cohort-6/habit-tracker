@@ -316,24 +316,30 @@ export class SessionService implements OnModuleDestroy {
   }
 
   /**
-   * Deletes all sessions for a user (logout from all devices)
+   * Deletes all sessions for a user (logout from all devices), except
+   * `keepSessionId` when given (logout from all other devices)
    */
-  async deleteAllUserSessions(userId: string): Promise<void> {
+  async deleteAllUserSessions(
+    userId: string,
+    keepSessionId?: string,
+  ): Promise<void> {
+    const where = {
+      userId,
+      ...(keepSessionId ? { id: { not: keepSessionId } } : {}),
+    };
     const sessions = await this.prisma.session.findMany({
-      where: { userId },
+      where,
       select: { id: true },
     });
 
-    // Delete from Redis
+    // Database first, so a request in between cannot cache the session again
+    await this.prisma.session.deleteMany({ where });
     const redisKeys = sessions.map((s) => `${SESSION_PREFIX}${s.id}`);
     if (redisKeys.length > 0) {
       await this.redis.del(...redisKeys);
     }
 
-    // Delete from DB
-    await this.prisma.session.deleteMany({ where: { userId } });
-
-    this.logger.log(`All sessions deleted for user ${userId}`);
+    this.logger.log(`Sessions deleted for user ${userId}`);
   }
 
   private async cacheSession(
