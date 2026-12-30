@@ -8,6 +8,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import type { User } from '@repo/db';
 import { OrganizationInvitesService } from './organization-invites.service';
 import { PrismaService } from '../database/prisma.service';
+import { MemberJoinedService } from '../notifications/member-joined.service';
 import { AuthService } from '../auth/auth.service';
 import { SessionService } from '../auth/session.service';
 import { MAIL_JOBS, MAIL_QUEUE } from '../mail/mail.constants';
@@ -15,6 +16,7 @@ import { hashToken } from '../common';
 
 describe('OrganizationInvitesService', () => {
   let service: OrganizationInvitesService;
+  const memberJoined = { announce: jest.fn() };
 
   const prisma = {
     organization: { findFirst: jest.fn() },
@@ -88,6 +90,7 @@ describe('OrganizationInvitesService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: AuthService, useValue: authService },
         { provide: SessionService, useValue: sessionService },
+        { provide: MemberJoinedService, useValue: memberJoined },
         { provide: getQueueToken(MAIL_QUEUE), useValue: mailQueue },
       ],
     }).compile();

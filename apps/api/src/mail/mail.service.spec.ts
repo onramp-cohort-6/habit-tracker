@@ -10,7 +10,7 @@ describe('MailService', () => {
   const sendMail = jest.fn();
   const sendMessage = jest.fn();
   const email = {
-    to: 'someone@example.com',
+    to: 'someone@cadence-members.org',
     from: 'no-reply@cadence.local',
     subject: 'Hello',
     text: 'Hi',
@@ -79,6 +79,29 @@ describe('MailService', () => {
     await expect(new MailService().sendEmail(email)).resolves.toBe(true);
     expect(createTransport).not.toHaveBeenCalled();
     expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['maya@example.com', 'maya@techcorp.example.com', 'a@limits.test'])(
+    'keeps %s in Mailpit even when SMTP is on',
+    async (to) => {
+      useSmtp();
+
+      await expect(new MailService().sendEmail({ ...email, to })).resolves.toBe(
+        true,
+      );
+      expect(sendMail).not.toHaveBeenCalled();
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('skips demo addresses in production', async () => {
+    process.env.NODE_ENV = 'production';
+    useSmtp();
+
+    await expect(
+      new MailService().sendEmail({ ...email, to: 'maya@example.com' }),
+    ).resolves.toBe(true);
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it('reports failure when SMTP rejects the message in production', async () => {

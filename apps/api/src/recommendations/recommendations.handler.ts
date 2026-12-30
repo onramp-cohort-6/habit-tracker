@@ -7,6 +7,7 @@ import {
   type RecommendationSet,
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { NotifierService } from '../notifications/notifier.service';
 import { AiHandlerRegistry } from '../ai-coaching/ai-handler-registry.service';
 import {
   AI_COACH_PROVIDER,
@@ -27,6 +28,7 @@ export class RecommendationsHandler {
     private readonly prisma: PrismaService,
     registry: AiHandlerRegistry,
     @Inject(AI_COACH_PROVIDER) private readonly provider: AiCoachProvider,
+    private readonly notifier: NotifierService,
   ) {
     registry.register('RECOMMENDATIONS', (job) => this.handle(job));
   }
@@ -107,71 +109,89 @@ export class RecommendationsHandler {
       await this.provider.generateRecommendations(context),
     );
 
-    await this.prisma.withTenantContext(owner, async (tx) => {
-      // Match the profile-save lock: stale generations cannot commit across a profile change.
-      const locked = await tx.organizationMembership.updateMany({
-        where: {
-          userId: scope.userId,
-          organizationId: scope.organizationId,
-          status: 'ACTIVE',
-        },
-        data: { updatedAt: this.now() },
-      });
-      if (!locked.count) return;
-      const profile = await tx.userProfile.findFirst({ where: scope });
-      if (profile?.triggerHash !== triggerHash) return;
-      const stored = await tx.aiRecommendation.findFirst({
-        where: {
-          ...scope,
-          OR: [
-            { aiJobId: job.id },
-            {
-              aiJob: {
-                organizationId: scope.organizationId,
-                userId: scope.userId,
-                OR: [
-                  { createdAt: { gt: job.createdAt } },
-                  { createdAt: job.createdAt, id: { gt: job.id } },
-                ],
+    const storedCount = await this.prisma.withTenantContext(
+      owner,
+      async (tx) => {
+        // Match the profile-save lock: stale generations cannot commit across a profile change.
+        const locked = await tx.organizationMembership.updateMany({
+          where: {
+            userId: scope.userId,
+            organizationId: scope.organizationId,
+            status: 'ACTIVE',
+          },
+          data: { updatedAt: this.now() },
+        });
+        if (!locked.count) return 0;
+        const profile = await tx.userProfile.findFirst({ where: scope });
+        if (profile?.triggerHash !== triggerHash) return 0;
+        const stored = await tx.aiRecommendation.findFirst({
+          where: {
+            ...scope,
+            OR: [
+              { aiJobId: job.id },
+              {
+                aiJob: {
+                  organizationId: scope.organizationId,
+                  userId: scope.userId,
+                  OR: [
+                    { createdAt: { gt: job.createdAt } },
+                    { createdAt: job.createdAt, id: { gt: job.id } },
+                  ],
+                },
               },
-            },
-          ],
-        },
-        select: { id: true },
-      });
-      if (stored) return;
-      const excluded = await this.exclusions(tx, scope, this.now());
-      this.validateTitles(output, [...excluded.active, ...excluded.dismissed]);
-      const areas = await tx.lifeArea.findMany({
-        where: {
-          organizationId: scope.organizationId,
-          isArchived: false,
-          OR: [{ userId: null }, { userId: scope.userId }],
-          key: { in: [...lifeAreaKeySchema.options] },
-        },
-      });
-      const data = lifeAreaKeySchema.options.flatMap((key) => {
-        const area = areas.find((row) => row.key === key);
-        if (!area) throw new Error(`Default life area ${key} is unavailable`);
-        return output.recommendations[key].map((suggestion) => ({
-          ...scope,
-          lifeAreaId: area.id,
-          aiJobId: job.id,
-          profileTriggerHash: triggerHash,
-          title: suggestion.title,
-          rationale: suggestion.rationale,
-          suggestedFrequencyType: suggestion.frequency.frequencyType,
-          suggestedFrequencyConfig: toFrequencyConfigJson(suggestion.frequency),
-        }));
-      });
-      await tx.aiRecommendation.updateMany({
-        where: { ...scope, status: 'PENDING' },
-        data: { status: 'SUPERSEDED' },
-      });
-      await tx.aiRecommendation.createMany({ data });
-      this.logger.log(
-        `Stored ${data.length} recommendations for job ${job.id}`,
-      );
+            ],
+          },
+          select: { id: true },
+        });
+        if (stored) return 0;
+        const excluded = await this.exclusions(tx, scope, this.now());
+        this.validateTitles(output, [
+          ...excluded.active,
+          ...excluded.dismissed,
+        ]);
+        const areas = await tx.lifeArea.findMany({
+          where: {
+            organizationId: scope.organizationId,
+            isArchived: false,
+            OR: [{ userId: null }, { userId: scope.userId }],
+            key: { in: [...lifeAreaKeySchema.options] },
+          },
+        });
+        const data = lifeAreaKeySchema.options.flatMap((key) => {
+          const area = areas.find((row) => row.key === key);
+          if (!area) throw new Error(`Default life area ${key} is unavailable`);
+          return output.recommendations[key].map((suggestion) => ({
+            ...scope,
+            lifeAreaId: area.id,
+            aiJobId: job.id,
+            profileTriggerHash: triggerHash,
+            title: suggestion.title,
+            rationale: suggestion.rationale,
+            suggestedFrequencyType: suggestion.frequency.frequencyType,
+            suggestedFrequencyConfig: toFrequencyConfigJson(
+              suggestion.frequency,
+            ),
+          }));
+        });
+        await tx.aiRecommendation.updateMany({
+          where: { ...scope, status: 'PENDING' },
+          data: { status: 'SUPERSEDED' },
+        });
+        await tx.aiRecommendation.createMany({ data });
+        this.logger.log(
+          `Stored ${data.length} recommendations for job ${job.id}`,
+        );
+        return data.length;
+      },
+    );
+    if (storedCount === 0) return;
+    await this.notifier.notify({
+      ...scope,
+      kind: 'IDEAS_READY',
+      title: `${storedCount} new ideas are ready`,
+      body: 'Pick the ones that fit your goals.',
+      link: '/suggestions',
+      eventKey: `job:${job.id}`,
     });
   }
 

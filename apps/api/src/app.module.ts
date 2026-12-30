@@ -5,6 +5,8 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { MailModule } from './mail/mail.module';
+import { NotifierModule } from './notifications/notifier.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { MembershipsModule } from './memberships/memberships.module';
 import { CoachAssignmentsModule } from './coach-assignments/coach-assignments.module';
@@ -23,6 +25,7 @@ import { ProgramInsightsModule } from './program-insights/program-insights.modul
 import { HabitAdjustmentsModule } from './habit-adjustments/habit-adjustments.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
+import { RewardsModule } from './rewards/rewards.module';
 import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
 
 @Module({
@@ -36,6 +39,8 @@ import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
     DatabaseModule,
     AuthModule,
     MailModule,
+    NotifierModule,
+    NotificationsModule,
     OrganizationsModule,
     MembershipsModule,
     CoachAssignmentsModule,
@@ -53,6 +58,7 @@ import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
     ProfilesModule,
     RecommendationsModule,
     WeeklyInsightsModule,
+    RewardsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

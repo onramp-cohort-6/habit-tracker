@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { DevLoginService, isDemoEmail } from './dev-login.service';
+import { isDemoEmail } from '../common/demo-email';
+import { DevLoginService } from './dev-login.service';
 import { SessionService } from './session.service';
 import { PrismaService } from '../database/prisma.service';
 

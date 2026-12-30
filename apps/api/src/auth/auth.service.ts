@@ -4,6 +4,7 @@ import { Queue } from 'bullmq';
 import * as crypto from 'crypto';
 import type { User } from '@repo/db';
 import { PrismaService } from '../database/prisma.service';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 import { SessionService } from './session.service';
 import { MAIL_QUEUE, MAIL_JOBS } from '../mail/mail.constants';
 import {
@@ -19,6 +20,11 @@ import type {
 
 const MAGIC_LINK_EXPIRY_MINUTES = 15;
 
+export interface SignInResult {
+  sessionId: string;
+  user: UserResponse;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -26,6 +32,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessionService: SessionService,
+    private readonly rateLimit: AuthRateLimitService,
     @InjectQueue(MAIL_QUEUE) private readonly mailQueue: Queue,
   ) {}
 
@@ -34,6 +41,12 @@ export class AuthService {
    * Creates a magic link token and queues an email to be sent
    */
   async requestMagicLink(email: string): Promise<{ success: boolean }> {
+    await this.rateLimit.countEmail(email.toLowerCase());
+    return this.sendMagicLink(email);
+  }
+
+  /** The same without the email limit, for callers that already counted it. */
+  async sendMagicLink(email: string): Promise<{ success: boolean }> {
     // Find user by email
     const user = await this.prisma.user.findUnique({
       where: { email: email.toLowerCase() },
@@ -41,7 +54,7 @@ export class AuthService {
 
     if (!user) {
       // Don't reveal if user exists - still return success
-      this.logger.warn(`Magic link requested for non-existent email: ${email}`);
+      this.logger.warn('Magic link requested for an unknown email');
       return { success: true };
     }
 
@@ -89,16 +102,11 @@ export class AuthService {
    * Verify a magic link token and create a session
    * Returns the session ID on success
    */
-  async verifyMagicLink(token: string): Promise<{
-    sessionId: string;
-    user: UserResponse;
-  }> {
+  async verifyMagicLink(token: string): Promise<SignInResult> {
     // Find the magic link
     const magicLink = await this.prisma.magicLink.findUnique({
       where: { token },
-      include: {
-        user: { include: { organization: { select: userOrganizationSelect } } },
-      },
+      include: { user: true },
     });
 
     if (!magicLink) {
@@ -126,17 +134,33 @@ export class AuthService {
       throw new NotFoundException('This magic link has already been used');
     }
 
-    // Confirm user email if not already confirmed
-    const user = magicLink.user.isConfirmed
-      ? magicLink.user
-      : await this.prisma.user.update({
-          where: { id: magicLink.user.id },
+    // Confirm the email if it is not confirmed yet. The inbox owner may not be
+    // the person who signed up with this address, so drop a password that was
+    // chosen before anyone proved they own it.
+    if (!magicLink.user.isConfirmed) {
+      await this.prisma.$transaction([
+        this.prisma.passwordCredential.deleteMany({
+          where: { userId: magicLink.userId },
+        }),
+        this.prisma.user.update({
+          where: { id: magicLink.userId },
           data: { isConfirmed: true },
-          include: { organization: { select: userOrganizationSelect } },
-        });
+        }),
+      ]);
+    }
 
-    // Create session and resolve active organization membership
-    const sessionId = await this.sessionService.createSession(magicLink.userId);
+    return this.signIn(magicLink.userId);
+  }
+
+  /**
+   * Creates a session for a user whose identity is already proven, scoped to
+   * their default active organization membership.
+   */
+  async signIn(userId: string): Promise<SignInResult> {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+    const sessionId = await this.sessionService.createSession(userId);
     const activeMembership =
       await this.sessionService.resolveDefaultActiveMembership(user);
     const scopedUser: User = activeMembership
@@ -147,7 +171,7 @@ export class AuthService {
         }
       : user;
 
-    this.logger.log(`User ${magicLink.userId} authenticated via magic link`);
+    this.logger.log(`User ${userId} signed in`);
 
     return {
       sessionId,
@@ -194,7 +218,7 @@ export class AuthService {
   }
 
   /**
-   * Update account-level settings (currently timezone) for any authenticated
+   * Update account-level settings (time zone, sidebar color) for any authenticated
    * user, including SUPER_ADMIN accounts without an organization.
    */
   async updateSettings(
@@ -203,7 +227,7 @@ export class AuthService {
   ): Promise<UserResponse> {
     await this.prisma.user.update({
       where: { id: caller.id },
-      data: { timezone: body.timezone },
+      data: { timezone: body.timezone, sidebarColor: body.sidebarColor },
     });
     this.logger.log(`Updated settings for user ${caller.id}`);
     return this.getCurrentUser(caller);

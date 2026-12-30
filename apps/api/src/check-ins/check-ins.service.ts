@@ -36,6 +36,7 @@ import {
   toFrequency,
   toUtcMidnight,
 } from '../habits/habit-mapper';
+import { PointsService } from '../rewards/points.service';
 import {
   CHECK_IN_CHANGED_HOOK,
   type CheckInChangedHook,
@@ -47,6 +48,7 @@ export class CheckInsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly points: PointsService,
     @Optional()
     @Inject(CHECK_IN_CHANGED_HOOK)
     private readonly checkInChangedHook?: CheckInChangedHook,
@@ -227,7 +229,15 @@ export class CheckInsService {
     const habit = await this.prisma.withMemberCrossOrgContext(user, (tx) =>
       tx.habit.findFirst({
         where: { id: habitId, userId: user.id },
-        select: { id: true, organizationId: true, isArchived: true },
+        select: {
+          id: true,
+          organizationId: true,
+          isArchived: true,
+          coachId: true,
+          parentHabitId: true,
+          frequencyType: true,
+          frequencyConfig: true,
+        },
       }),
     );
     if (!habit) {
@@ -250,6 +260,17 @@ export class CheckInsService {
       tenantUser,
       async (tx) => {
         const checkInDate = toUtcMidnight(date);
+        const checkIn = {
+          organizationId: targetOrganizationId,
+          userId: user.id,
+          habit,
+          date,
+          today,
+          timezone: user.timezone || 'UTC',
+          status: input.status,
+        };
+        // Saved together with its points, one check-in of a member at a time
+        await this.points.lock(tx, checkIn);
 
         if (input.status === null) {
           await tx.habitCheckIn.deleteMany({
@@ -260,10 +281,11 @@ export class CheckInsService {
               checkInDate,
             },
           });
+          await this.points.applyCheckIn(tx, checkIn);
           return null;
         }
 
-        return tx.habitCheckIn.upsert({
+        const row = await tx.habitCheckIn.upsert({
           where: {
             habitId_checkInDate: {
               habitId,
@@ -283,6 +305,8 @@ export class CheckInsService {
             ...(input.note !== undefined ? { note: input.note } : {}),
           },
         });
+        await this.points.applyCheckIn(tx, checkIn);
+        return row;
       },
     );
 

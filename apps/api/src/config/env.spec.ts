@@ -35,3 +35,61 @@ describe('AI environment settings', () => {
     );
   });
 });
+
+describe('production email settings', () => {
+  const production = {
+    NODE_ENV: 'production',
+    DATABASE_URL: 'postgresql://localhost/test',
+    REDIS_URL: 'redis://localhost:6380',
+    APP_URL: 'https://cadence.example.com',
+  };
+
+  it('refuses to start without SMTP and names what is missing', () => {
+    expect(() => validateEnv(production)).toThrow(/SMTP_PASS/);
+  });
+
+  it('starts when SMTP is configured', () => {
+    expect(() =>
+      validateEnv({
+        ...production,
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_USER: 'user',
+        SMTP_PASS: 'secret',
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe('phone notification settings', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://localhost/test',
+    REDIS_URL: 'redis://localhost:6380',
+    APP_URL: 'http://localhost:3000',
+  };
+  const keys = {
+    VAPID_PUBLIC_KEY: 'public',
+    VAPID_PRIVATE_KEY: 'private',
+    VAPID_SUBJECT: 'mailto:team@example.com',
+  };
+
+  it('needs all three settings or none', () => {
+    expect(() => validateEnv({ ...base, ...keys })).not.toThrow();
+    expect(() =>
+      validateEnv({
+        ...base,
+        VAPID_PUBLIC_KEY: '',
+        VAPID_PRIVATE_KEY: '',
+        VAPID_SUBJECT: '',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      validateEnv({ ...base, ...keys, VAPID_PRIVATE_KEY: '' }),
+    ).toThrow(/all three VAPID/);
+  });
+
+  it('needs a contact that push services accept', () => {
+    expect(() =>
+      validateEnv({ ...base, ...keys, VAPID_SUBJECT: 'team' }),
+    ).toThrow(/mailto/);
+  });
+});

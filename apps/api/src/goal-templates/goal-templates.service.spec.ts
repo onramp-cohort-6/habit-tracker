@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { User } from '@repo/db';
 import type { PrismaService } from '../database/prisma.service';
+import type { NotifierService } from '../notifications/notifier.service';
 import { GoalTemplatesService } from './goal-templates.service';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -33,7 +34,10 @@ function harness() {
     ),
   };
   return {
-    service: new GoalTemplatesService(prisma as unknown as PrismaService),
+    service: new GoalTemplatesService(
+      prisma as unknown as PrismaService,
+      { notify: jest.fn() } as unknown as NotifierService,
+    ),
     tx,
   };
 }

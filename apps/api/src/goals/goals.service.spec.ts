@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { User } from '@repo/db';
 import type { PrismaService } from '../database/prisma.service';
+import type { NotifierService } from '../notifications/notifier.service';
 import type { AiJobsService } from '../ai-coaching/ai-jobs.service';
 import { GoalsService } from './goals.service';
 
@@ -47,6 +48,7 @@ function harness() {
     service: new GoalsService(
       prisma as unknown as PrismaService,
       jobs as unknown as AiJobsService,
+      { notify: jest.fn() } as unknown as NotifierService,
     ),
     tx,
     jobs,

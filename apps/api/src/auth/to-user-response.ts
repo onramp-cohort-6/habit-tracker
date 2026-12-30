@@ -79,5 +79,6 @@ export function toUserResponse(user: UserWithOrganization): UserResponse {
     isConfirmed: user.isConfirmed,
     onboardingCompleted: user.onboardingCompleted,
     timezone: user.timezone,
+    sidebarColor: user.sidebarColor,
   };
 }

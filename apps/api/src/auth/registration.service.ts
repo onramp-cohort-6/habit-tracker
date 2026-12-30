@@ -4,15 +4,18 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { createDefaultLifeAreas, Prisma } from '@repo/db';
+import { createDefaultLifeAreas, Prisma, type User } from '@repo/db';
 import type {
   RegisterOrganizationRequest,
   RegisterRequest,
   RegisterResponse,
 } from '@repo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { MemberJoinedService } from '../notifications/member-joined.service';
 import { hashToken, uniqueSlug } from '../common';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuthService } from './auth.service';
+import { PasswordService } from './password.service';
 
 const PERSONAL_WORKSPACE_NAME = 'Personal Workspace';
 const DUPLICATE_EMAIL_MESSAGE = 'An account with this email already exists';
@@ -20,7 +23,8 @@ const INVALID_INVITE_MESSAGE = 'This invite link is invalid or has expired';
 
 /**
  * Self-service signup. Each flow creates everything in one transaction, then
- * emails a magic link. The account is confirmed when the link is used.
+ * emails a link: a confirm link when a password was chosen, otherwise a magic
+ * link. The account is confirmed when the link is used.
  */
 @Injectable()
 export class RegistrationService {
@@ -29,6 +33,9 @@ export class RegistrationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    private readonly passwordService: PasswordService,
+    private readonly rateLimit: AuthRateLimitService,
+    private readonly memberJoined: MemberJoinedService,
   ) {}
 
   /**
@@ -37,22 +44,24 @@ export class RegistrationService {
    * invite's role.
    */
   async register(input: RegisterRequest): Promise<RegisterResponse> {
-    await this.assertEmailIsFree(input.email);
+    const passwordHash = await this.prepareSignup(input);
 
-    await this.runSignupTransaction(async (tx) => {
+    const user = await this.runSignupTransaction(async (tx) => {
       if (input.inviteToken) {
-        await this.joinWithInvite(
+        return this.joinWithInvite(
           tx,
           input.name,
           input.email,
           input.inviteToken,
         );
-      } else {
-        await this.createPersonalWorkspace(tx, input.name, input.email);
       }
-    });
+      return this.createPersonalWorkspace(tx, input.name, input.email);
+    }, passwordHash);
+    if (input.inviteToken && user.organizationId) {
+      await this.memberJoined.announce(user.organizationId, user.id);
+    }
 
-    return this.authService.requestMagicLink(input.email);
+    return this.sendSignupLink(user, passwordHash);
   }
 
   /**
@@ -62,9 +71,9 @@ export class RegistrationService {
   async registerOrganization(
     input: RegisterOrganizationRequest,
   ): Promise<RegisterResponse> {
-    await this.assertEmailIsFree(input.email);
+    const passwordHash = await this.prepareSignup(input);
 
-    await this.runSignupTransaction(async (tx) => {
+    const user = await this.runSignupTransaction(async (tx) => {
       const admin = await tx.user.create({
         data: { name: input.name, email: input.email, role: 'ORG_ADMIN' },
       });
@@ -93,16 +102,17 @@ export class RegistrationService {
       await createDefaultLifeAreas(tx, organization.id);
 
       this.logger.log(`Organization ${organization.id} registered (PENDING)`);
-    });
+      return admin;
+    }, passwordHash);
 
-    return this.authService.requestMagicLink(input.email);
+    return this.sendSignupLink(user, passwordHash);
   }
 
   private async createPersonalWorkspace(
     tx: Prisma.TransactionClient,
     name: string,
     email: string,
-  ): Promise<void> {
+  ): Promise<User> {
     const user = await tx.user.create({
       data: { name, email, role: 'MEMBER' },
     });
@@ -132,6 +142,7 @@ export class RegistrationService {
     await createDefaultLifeAreas(tx, organization.id);
 
     this.logger.log(`Personal workspace ${organization.id} created`);
+    return user;
   }
 
   private async joinWithInvite(
@@ -139,7 +150,7 @@ export class RegistrationService {
     name: string,
     email: string,
     inviteToken: string,
-  ): Promise<void> {
+  ): Promise<User> {
     const now = new Date();
 
     // The token itself identifies the organization: there is no caller org to
@@ -211,6 +222,34 @@ export class RegistrationService {
     this.logger.log(
       `User joined organization ${invite.organizationId} as ${invite.targetRole}`,
     );
+    return created;
+  }
+
+  /**
+   * Checks everything that can refuse a signup before anything is written, and
+   * returns the hash of the chosen password, if there is one.
+   */
+  private async prepareSignup(input: {
+    email: string;
+    password?: string;
+  }): Promise<string | null> {
+    await this.assertEmailIsFree(input.email);
+    const passwordHash = input.password
+      ? await this.passwordService.hashNewPassword(input.password, input.email)
+      : null;
+    await this.rateLimit.countEmail(input.email);
+    return passwordHash;
+  }
+
+  private async sendSignupLink(
+    user: User,
+    passwordHash: string | null,
+  ): Promise<RegisterResponse> {
+    if (!passwordHash) {
+      return this.authService.sendMagicLink(user.email);
+    }
+    await this.passwordService.sendLink(user, 'CONFIRM_EMAIL');
+    return { success: true };
   }
 
   private async assertEmailIsFree(email: string): Promise<void> {
@@ -229,10 +268,19 @@ export class RegistrationService {
    * which is reported as the same 409.
    */
   private async runSignupTransaction(
-    work: (tx: Prisma.TransactionClient) => Promise<void>,
-  ): Promise<void> {
+    createAccount: (tx: Prisma.TransactionClient) => Promise<User>,
+    passwordHash: string | null,
+  ): Promise<User> {
     try {
-      await this.prisma.$transaction(work);
+      return await this.prisma.$transaction(async (tx) => {
+        const user = await createAccount(tx);
+        if (passwordHash) {
+          await tx.passwordCredential.create({
+            data: { userId: user.id, hash: passwordHash },
+          });
+        }
+        return user;
+      });
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

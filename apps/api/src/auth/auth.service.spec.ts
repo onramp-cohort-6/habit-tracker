@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from './auth.service';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 import { SessionService } from './session.service';
 import { PrismaService } from '../database/prisma.service';
 import { MAIL_QUEUE } from '../mail/mail.constants';
@@ -14,6 +15,8 @@ describe('AuthService', () => {
       findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
     },
+    passwordCredential: { deleteMany: jest.fn() },
+    $transaction: jest.fn(),
     organizationMembership: { findMany: jest.fn() },
     magicLink: {
       findUnique: jest.fn(),
@@ -26,6 +29,7 @@ describe('AuthService', () => {
     resolveDefaultActiveMembership: jest.fn(),
   };
   const mailQueue = { add: jest.fn() };
+  const rateLimit = { countEmail: jest.fn() };
 
   const user = {
     id: 'user-1',
@@ -51,6 +55,7 @@ describe('AuthService', () => {
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: SessionService, useValue: sessionService },
+        { provide: AuthRateLimitService, useValue: rateLimit },
         { provide: getQueueToken(MAIL_QUEUE), useValue: mailQueue },
       ],
     }).compile();
@@ -66,6 +71,15 @@ describe('AuthService', () => {
         service.requestMagicLink('nobody@example.com'),
       ).resolves.toEqual({ success: true });
       expect(mailQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('stops at the email limit before looking the account up', async () => {
+      rateLimit.countEmail.mockRejectedValue(new Error('limit'));
+
+      await expect(service.requestMagicLink(user.email)).rejects.toThrow(
+        'limit',
+      );
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
 
     it('queues an email for a known user', async () => {

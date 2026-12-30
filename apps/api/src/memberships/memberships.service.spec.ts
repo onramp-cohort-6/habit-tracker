@@ -18,6 +18,7 @@ const baseUser: User = {
   isConfirmed: true,
   onboardingCompleted: true,
   timezone: 'UTC',
+  sidebarColor: 'GREEN',
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 };

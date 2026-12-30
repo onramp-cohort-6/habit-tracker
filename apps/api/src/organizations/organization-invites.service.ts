@@ -27,6 +27,7 @@ import {
 import { hashToken } from '../common';
 import { MAIL_JOBS, MAIL_QUEUE } from '../mail/mail.constants';
 import type { SendInviteJobData } from '../mail/mail.processor';
+import { MemberJoinedService } from '../notifications/member-joined.service';
 
 const INVITE_TTL_DAYS = 7;
 const INVALID_INVITE_MESSAGE = 'This invite link is invalid or has expired';
@@ -45,6 +46,7 @@ export class OrganizationInvitesService {
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly sessionService: SessionService,
+    private readonly memberJoined: MemberJoinedService,
     @InjectQueue(MAIL_QUEUE) private readonly mailQueue: Queue,
   ) {}
 
@@ -271,6 +273,7 @@ export class OrganizationInvitesService {
     this.logger.log(
       `User ${caller.id} accepted invite into organization ${membership.organizationId} as ${membership.role}`,
     );
+    await this.memberJoined.announce(membership.organizationId, caller.id);
 
     const user = await this.authService.getCurrentUser({
       ...caller,

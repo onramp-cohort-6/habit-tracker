@@ -1,6 +1,7 @@
 import { Prisma, type AiJob, type User, type UserProfile } from '@repo/db';
 import type { RecommendationSet } from '@repo/contracts';
 import type { PrismaService } from '../database/prisma.service';
+import type { NotifierService } from '../notifications/notifier.service';
 import type { AiHandlerRegistry } from '../ai-coaching/ai-handler-registry.service';
 import type { AiCoachProvider } from '../ai-coaching/ai-coach.provider';
 import { RecommendationsHandler } from './recommendations.handler';
@@ -59,6 +60,7 @@ class TestHandler extends RecommendationsHandler {
 }
 
 describe('RecommendationsHandler', () => {
+  const notifier = { notify: jest.fn() };
   const prisma = {
     organizationMembership: { findFirst: jest.fn(), updateMany: jest.fn() },
     userProfile: { findFirst: jest.fn() },
@@ -100,6 +102,7 @@ describe('RecommendationsHandler', () => {
       prisma as unknown as PrismaService,
       registry as unknown as AiHandlerRegistry,
       provider as unknown as AiCoachProvider,
+      notifier as unknown as NotifierService,
     );
   });
 
@@ -133,6 +136,12 @@ describe('RecommendationsHandler', () => {
       where: { ...scope, status: 'PENDING' },
       data: { status: 'SUPERSEDED' },
     });
+    expect(notifier.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'IDEAS_READY',
+        title: '12 new ideas are ready',
+      }),
+    );
     const [args] = prisma.aiRecommendation.createMany.mock.calls[0]! as [
       Prisma.AiRecommendationCreateManyArgs,
     ];

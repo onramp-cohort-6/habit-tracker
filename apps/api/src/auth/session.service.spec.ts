@@ -12,6 +12,7 @@ const baseUser: User = {
   isConfirmed: true,
   onboardingCompleted: true,
   timezone: 'UTC',
+  sidebarColor: 'GREEN',
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
@@ -104,6 +105,20 @@ describe('SessionService', () => {
       data: { activeOrganizationId: 'org-personal' },
     });
     expect(redis.setex).toHaveBeenCalled();
+  });
+
+  it('signs out every other device and keeps the given session', async () => {
+    const { service, prisma, redis } = makeHarness();
+    prisma.session.findMany.mockResolvedValue([{ id: 's1' }, { id: 's2' }]);
+
+    await service.deleteAllUserSessions(baseUser.id, 'keep-me');
+
+    const where = { userId: baseUser.id, id: { not: 'keep-me' } };
+    expect(prisma.session.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where }),
+    );
+    expect(prisma.session.deleteMany).toHaveBeenCalledWith({ where });
+    expect(redis.del).toHaveBeenCalledWith('session:s1', 'session:s2');
   });
 
   it('switches every session pointing at a departed org and deletes their Redis cache keys', async () => {
