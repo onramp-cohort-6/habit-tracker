@@ -280,7 +280,10 @@ test('Epic OHT-33 continuous UI E2E demo (coach -> member -> coach)', async ({
       await personalGoalDialog
         .getByRole('button', { name: 'Save Goal' })
         .click();
-      await expect(page.getByText('Goal created.')).toBeVisible();
+      // The message depends on whether saving also queued new AI suggestions
+      await expect(
+        page.getByText(/^(Goal created\.|Refreshing your suggestions…)$/),
+      ).toBeVisible();
       await expect(
         page.getByText(personalGoalTitle, { exact: true }),
       ).toBeVisible();
