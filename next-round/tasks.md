@@ -1,7 +1,7 @@
 # Next round: tasks / مهام الجولة القادمة
 
-**Draft 6, 2026-12-30. All questions are answered, and the tasks are ready to review. Not in Jira yet, and no app code has changed.**
-المسودة السادسة. كل الأسئلة لها إجابة والمهام جاهزة للمراجعة. لا شيء في Jira حالياً ولم يتغير أي كود.
+**2026-12-30. All questions are answered. The tasks are in Jira under epic OHT-57: BE-1 to BE-8 are OHT-58 to OHT-65, and FE-1 to FE-8 are OHT-66 to OHT-73. No app code has changed.**
+كل الأسئلة لها إجابة، والمهام موجودة في Jira تحت OHT-57. لم يتغير أي كود.
 
 - **Try the design:** download this folder and open [preview.html](preview.html) in a browser. Click the company name at the top left to switch to the company's view.
 - Tables, API and rules for each backend task: [backend-plan.md](backend-plan.md)
