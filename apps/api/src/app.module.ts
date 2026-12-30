@@ -25,6 +25,7 @@ import { ProgramInsightsModule } from './program-insights/program-insights.modul
 import { HabitAdjustmentsModule } from './habit-adjustments/habit-adjustments.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
+import { RewardsModule } from './rewards/rewards.module';
 import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
 
 @Module({
@@ -57,6 +58,7 @@ import { WeeklyInsightsModule } from './weekly-insights/weekly-insights.module';
     ProfilesModule,
     RecommendationsModule,
     WeeklyInsightsModule,
+    RewardsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { User } from '@repo/db';
 import { PrismaService } from '../database/prisma.service';
+import { PointsService } from '../rewards/points.service';
 import {
   CHECK_IN_CHANGED_HOOK,
   type CheckInChangedHook,
@@ -32,6 +33,7 @@ describe('CheckInsService', () => {
   ) => fn(prisma);
 
   const onCheckInChanged = jest.fn();
+  const points = { lock: jest.fn(), applyCheckIn: jest.fn() };
   const hook: CheckInChangedHook = {
     onCheckInChanged,
   };
@@ -120,6 +122,7 @@ describe('CheckInsService', () => {
             withMemberCrossOrgContext: runInTenantContext,
           },
         },
+        { provide: PointsService, useValue: points },
         { provide: CHECK_IN_CHANGED_HOOK, useValue: hook },
       ],
     }).compile();
@@ -247,8 +250,43 @@ describe('CheckInsService', () => {
           id: dailyHealthHabit.id,
           userId: caller.id,
         },
-        select: { id: true, organizationId: true, isArchived: true },
+        select: {
+          id: true,
+          organizationId: true,
+          isArchived: true,
+          coachId: true,
+          parentHabitId: true,
+          frequencyType: true,
+          frequencyConfig: true,
+        },
       });
+    });
+
+    it('updates the points in the same transaction, after taking their lock', async () => {
+      const order: string[] = [];
+      const record = (step: string) => () => {
+        order.push(step);
+        return Promise.resolve();
+      };
+      points.lock.mockImplementation(record('lock'));
+      prisma.habitCheckIn.deleteMany.mockImplementation(record('save'));
+      points.applyCheckIn.mockImplementation(record('points'));
+      prisma.habit.findFirst.mockResolvedValue(dailyHealthHabit);
+
+      await service.upsertCheckIn(caller, dailyHealthHabit.id, '2026-12-18', {
+        status: null,
+      });
+      expect(order).toEqual(['lock', 'save', 'points']);
+      expect(points.applyCheckIn).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          organizationId: caller.organizationId,
+          userId: caller.id,
+          date: '2026-12-18',
+          today: '2026-12-19',
+          status: null,
+        }),
+      );
     });
 
     it('rejects new check-ins on archived habits with BadRequestException', async () => {

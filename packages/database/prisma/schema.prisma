@@ -158,6 +158,24 @@ enum AiJobStatus {
   @@schema("public")
 }
 
+enum VoucherRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+
+  @@schema("public")
+}
+
+enum PointReason {
+  HABIT // one habit on one day
+  FULL_WEEK // every company habit of the week; `date` is its Monday
+  COMEBACK // back after a break
+  VOUCHER_REQUEST // points traded for a voucher
+  VOUCHER_RETURNED // the company declined, so the points came back
+
+  @@schema("public")
+}
+
 // ─── Identity & tenancy ─────────────────────────────────────────────────────
 
 model User {
@@ -207,6 +225,10 @@ model User {
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
 
+  voucherRequests  VoucherRequest[] @relation("VoucherRequests")
+  voucherDecisions VoucherRequest[] @relation("VoucherDecisions")
+  pointEntries     PointEntry[]
+
   @@index([organizationId])
   @@schema("public")
 }
@@ -240,6 +262,9 @@ model OrganizationMembership {
 
   notifications          Notification[]
   notificationPreference NotificationPreference?
+
+  voucherRequests VoucherRequest[]
+  pointEntries    PointEntry[]
 
   // Target of the tenant-safe composite foreign keys below: a row that names
   // both a user and an organization must match a membership for that pair
@@ -390,6 +415,12 @@ model Organization {
 
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+
+  voucherSettings VoucherSettings?
+  vouchers        Voucher[]
+  voucherCodes    VoucherCode[]
+  voucherRequests VoucherRequest[]
+  pointEntries    PointEntry[]
 
   @@index([approvedById])
   @@index([status])
@@ -571,6 +602,7 @@ model Habit {
   checkIns                HabitCheckIn[]
   adjustments             AiHabitAdjustment[]
   acceptedRecommendations AiRecommendation[]
+  pointEntries            PointEntry[]
 
   // Target of the composite foreign keys from check-ins and adjustments
   @@unique([id, organizationId, userId])
@@ -825,5 +857,125 @@ model NotificationPreference {
   // Leading userId also covers the userId index
   @@unique([userId, organizationId])
   @@index([organizationId])
+  @@schema("public")
+}
+
+// ─── Points and vouchers ────────────────────────────────────────────────────
+
+/// The one switch for all rewards of a company. No row means on.
+model VoucherSettings {
+  id             String   @id @default(uuid())
+  organizationId String   @unique
+  isOn           Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@schema("public")
+}
+
+/// One reward that a company offers for points.
+model Voucher {
+  id             String    @id @default(uuid())
+  organizationId String
+  title          String
+  description    String    @default("") @db.Text
+  icon           String // voucherIconSchema in @repo/contracts
+  points         Int
+  stock          Int // how many in total, given ones included
+  opensOn        DateTime  @db.Date
+  closesOn       DateTime? @db.Date // last day to ask; null means no last day
+  validDays      Int // how long the voucher can be used after approval
+  isOffered      Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  codes        VoucherCode[]
+  requests     VoucherRequest[]
+
+  // Target of the composite foreign keys from codes and requests
+  @@unique([id, organizationId])
+  @@index([organizationId])
+  @@schema("public")
+}
+
+/// A code the company entered. Without any, we make a code at approval.
+model VoucherCode {
+  id             String   @id @default(uuid())
+  organizationId String
+  voucherId      String
+  code           String
+  requestId      String?  @unique // null until it is given to somebody
+  createdAt      DateTime @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  voucher      Voucher         @relation(fields: [voucherId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  // Restrict would block deleting a member; a used code must not become free again
+  request      VoucherRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([voucherId, code])
+  @@index([organizationId])
+  @@schema("public")
+}
+
+/// A member asked for a voucher. Title, points and days are copied, so a later
+/// change of the voucher never affects it.
+model VoucherRequest {
+  id             String               @id @default(uuid())
+  organizationId String
+  userId         String
+  voucherId      String
+  title          String
+  points         Int
+  validDays      Int
+  status         VoucherRequestStatus @default(PENDING)
+  code           String?
+  expiresOn      DateTime?            @db.Date // last day the voucher can be used
+  decidedAt      DateTime?
+  decidedById    String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User                   @relation("VoucherRequests", fields: [userId], references: [id], onDelete: Cascade)
+  membership   OrganizationMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+  voucher      Voucher                @relation(fields: [voucherId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  decidedBy    User?                  @relation("VoucherDecisions", fields: [decidedById], references: [id], onDelete: SetNull)
+  givenCode    VoucherCode?
+  pointEntries PointEntry[]
+
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@index([userId, organizationId])
+  @@index([voucherId, status])
+  @@index([decidedById])
+  @@schema("public")
+}
+
+/// One change of a member's points. Lines are only ever added; the balance is
+/// their sum. RLS shows them to the member alone, not to the company.
+model PointEntry {
+  id             String      @id @default(uuid())
+  organizationId String
+  userId         String
+  amount         Int
+  reason         PointReason
+  date           DateTime    @db.Date // the member's local day it is about
+  habitId        String?
+  requestId      String?
+  createdAt      DateTime    @default(now())
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership   OrganizationMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+  habit        Habit?                 @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  request      VoucherRequest?        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  // A request takes points once and gives them back at most once
+  @@unique([requestId, reason])
+  @@index([organizationId, userId, reason, date])
+  @@index([userId])
+  @@index([habitId])
   @@schema("public")
 }
