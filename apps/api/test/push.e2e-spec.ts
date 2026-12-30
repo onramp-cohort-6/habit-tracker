@@ -7,7 +7,6 @@ import type { User } from '@repo/db';
 import {
   pushDeviceResponseSchema,
   type PushDeviceCreateRequest,
-  type PushMessage,
 } from '@repo/contracts';
 import { AppModule } from '../src/app.module';
 import { setupApp } from '../src/app.setup';
@@ -16,10 +15,7 @@ import { SessionService } from '../src/auth/session.service';
 import { PrismaService } from '../src/database/prisma.service';
 import { NotificationDeliveryService } from '../src/notifications/notification-delivery.service';
 import type { News } from '../src/notifications/notifier.service';
-import {
-  PushSenderService,
-  type PushResult,
-} from '../src/push/push-sender.service';
+import { PushSenderService } from '../src/push/push-sender.service';
 
 jest.setTimeout(30_000);
 
@@ -42,8 +38,8 @@ describe('Phone notifications (e2e)', () => {
   let omar: User;
   let publicKey: jest.SpyInstance;
   let send: jest.SpyInstance<
-    Promise<PushResult>,
-    [{ endpoint: string }, PushMessage]
+    ReturnType<PushSenderService['send']>,
+    Parameters<PushSenderService['send']>
   >;
   const runId = randomBytes(4).toString('hex');
 
