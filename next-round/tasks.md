@@ -1,6 +1,6 @@
 # Next round: tasks / مهام الجولة القادمة
 
-**2026-12-30. All questions are answered. The tasks are in Jira under epic OHT-57: BE-1 to BE-8 are OHT-58 to OHT-65, and FE-1 to FE-8 are OHT-66 to OHT-73. No app code has changed.**
+**2026-12-31. All questions are answered. The tasks are in Jira under epic OHT-57: BE-1 to BE-8 are OHT-58 to OHT-65, and FE-1 to FE-8 are OHT-66 to OHT-73. BE-1 to BE-4 are built and in Testing. The other tasks have not started in this branch.**
 كل الأسئلة لها إجابة، والمهام موجودة في Jira تحت OHT-57. لم يتغير أي كود.
 
 - **Try the design:** download this folder and open [preview.html](preview.html) in a browser. Click the company name at the top left to switch to the company's view.
